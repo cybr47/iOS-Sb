@@ -18,7 +18,6 @@ import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
@@ -63,13 +62,6 @@ public final class SettingsActivity extends Activity {
         textColor = dark ? 0xffeef0f9 : 0xff182034;
         secondaryColor = dark ? 0xffb2bdd8 : 0xff505e80;
         accentColor = dark ? 0xffb5c5ff : 0xff344c9e;
-
-        WindowInsetsController bars = getWindow().getInsetsController();
-        if (bars != null) {
-            int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                    | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
-            bars.setSystemBarsAppearance(dark ? 0 : mask, mask);
-        }
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);

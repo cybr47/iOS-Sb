@@ -13,6 +13,8 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    outputs:
+      apk_bundle: ${{ steps.package.outputs.name }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -94,3 +96,34 @@ jobs:
           path: dist/${{ steps.package.outputs.name }}.zip
           if-no-files-found: error
           compression-level: 0
+
+  launcher-smoke:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.build.outputs.apk_bundle }}
+          path: smoke-apks
+      - name: Extract debug APK
+        env:
+          APK_BUNDLE: ${{ needs.build.outputs.apk_bundle }}
+        run: unzip "smoke-apks/$APK_BUNDLE.zip" app-debug.apk -d smoke-apks
+      - name: Enable emulator acceleration
+        run: |
+          if [[ -e /dev/kvm ]]; then
+            sudo chown "$(id -u):$(id -g)" /dev/kvm
+          fi
+      - name: Launch settings in light and dark modes
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: '-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim'
+          script: bash scripts/smoke_launcher.sh smoke-apks/app-debug.apk
