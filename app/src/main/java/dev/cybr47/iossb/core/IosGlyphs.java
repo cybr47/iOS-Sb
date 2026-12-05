@@ -15,7 +15,8 @@ import android.graphics.RectF;
  * <li>Mobile signal: geometry of Iconify's "iOS" signal icon pack
  * ({@code assets/CompileOnDemand/com.android.systemui/SGIC18/res/drawable/ic_mobile_*_4_bar.xml}):
  * four round-capped 4-unit strokes on a 25-unit grid at x = 3, 9, 15, 21, rising from y = 21
- * to 15, 12, 7.5 and 4.5. Unlit bars are drawn as the dot a zero-length round stroke leaves.</li>
+ * to 15, 12, 7.5 and 4.5. Unlit bars are drawn full height at reduced opacity (iOS behaviour)
+ * rather than as Iconify's bottom dots.</li>
  * <li>Battery: Iconify's {@code LandscapeBatteryiOS15} paths from {@code battery_configs.xml}
  * (perimeter, fill mask and bolt on a 24 x 12 grid) and its colours: green while charging,
  * yellow in power saving and red at 20% or less. The terminal points right.</li>
@@ -83,7 +84,8 @@ public final class IosGlyphs {
             boolean lit = i < bars;
             color(tint, lit ? 1f : UNLIT_OPACITY);
             float x = SIGNAL_X[i];
-            canvas.drawLine(x, SIGNAL_BOTTOM, x, lit ? SIGNAL_TOP[i] : SIGNAL_BOTTOM, paint);
+            // Unlit bars keep their full height at reduced opacity, as on iOS.
+            canvas.drawLine(x, SIGNAL_BOTTOM, x, SIGNAL_TOP[i], paint);
         }
         paint.setStyle(Paint.Style.FILL);
         paint.setStrokeCap(Paint.Cap.BUTT);
