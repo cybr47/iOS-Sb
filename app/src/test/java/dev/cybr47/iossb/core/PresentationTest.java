@@ -21,6 +21,22 @@ public class PresentationTest {
     }
 
     @Test
+    public void networkScaleRoundTripsClampsAndReadsVersionOnePreferences() {
+        for (int scale : new int[] {50, 75, 100, 135, 150}) {
+            BarSettings value = BarSettings.DEFAULT.withNetworkScale(scale);
+            assertEquals(scale, BarSettings.decode(value.encode()).networkScale());
+        }
+        assertEquals(50, BarSettings.DEFAULT.withNetworkScale(10).networkScale());
+        assertEquals(150, BarSettings.DEFAULT.withNetworkScale(400).networkScale());
+        String legacy = String.join("\n", "1", "1", "PANEL", "TWELVE", "0", "1", "1", "1", "Jio");
+        BarSettings migrated = BarSettings.decode(legacy);
+        assertEquals("Jio", migrated.customCarrier());
+        assertEquals(BarSettings.BatteryPercent.PANEL, migrated.batteryPercent());
+        assertEquals(BarSettings.DEFAULT_NETWORK_SCALE, migrated.networkScale());
+        assertEquals(BarSettings.DEFAULT, BarSettings.decode("2\n1\nPANEL\nTWELVE\n0\n1\n1\nbad\n0\n"));
+    }
+
+    @Test
     public void sharedPercentageAndPanelCarrierSettingsStayIndependent() {
         for (BarSettings.BatteryPercent mode : BarSettings.BatteryPercent.values()) {
             assertEquals(mode == BarSettings.BatteryPercent.EVERYWHERE, mode.shows(false));

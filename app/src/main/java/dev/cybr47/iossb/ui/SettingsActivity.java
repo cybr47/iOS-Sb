@@ -24,6 +24,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -44,7 +45,8 @@ public final class SettingsActivity extends Activity {
     private Switch enabled, amPm, panelCarrier, panelWifi;
     private Spinner percent, clock;
     private EditText carrier;
-    private TextView status;
+    private TextView status, networkLabel;
+    private SeekBar networkScale;
     private boolean applying;
     private boolean dark;
     private int pageColor, surfaceColor, textColor, secondaryColor, accentColor;
@@ -132,6 +134,27 @@ public final class SettingsActivity extends Activity {
                 "Show only in Quick Settings", "Show everywhere", "Hide everywhere"
         }, ignored -> saveControls());
 
+        networkLabel = text("", 14, textColor, true);
+        add(general, networkLabel, 12);
+        networkScale = new SeekBar(this);
+        // 50% to 150% in 5% steps.
+        networkScale.setMax((BarSettings.MAX_NETWORK_SCALE - BarSettings.MIN_NETWORK_SCALE) / 5);
+        networkScale.setContentDescription("Network type size");
+        networkScale.setMinimumHeight(dp(40));
+        networkScale.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                networkLabel.setText(networkText(scaleOf(progress)));
+                if (fromUser) saveControls();
+            }
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+        });
+        add(general, networkScale, 2);
+        button(general, "Reset network type size", () -> {
+            networkScale.setProgress(progressOf(BarSettings.DEFAULT_NETWORK_SCALE));
+            saveControls();
+        });
+
         LinearLayout clockSection = section(page, "Clock");
         clock = dropdown(clockSection, "Time format", new String[]{
                 "Follow system", "12-hour", "24-hour"
@@ -188,7 +211,19 @@ public final class SettingsActivity extends Activity {
         connection.save(new BarSettings(enabled.isChecked(), custom,
                 BarSettings.BatteryPercent.values()[percent.getSelectedItemPosition()],
                 BarSettings.ClockFormat.values()[clock.getSelectedItemPosition()], amPm.isChecked(),
-                panelCarrier.isChecked(), panelWifi.isChecked()));
+                panelCarrier.isChecked(), panelWifi.isChecked(), scaleOf(networkScale.getProgress())));
+    }
+
+    private static int scaleOf(int progress) {
+        return BarSettings.MIN_NETWORK_SCALE + progress * 5;
+    }
+
+    private static int progressOf(int scale) {
+        return Math.round((scale - BarSettings.MIN_NETWORK_SCALE) / 5f);
+    }
+
+    private static String networkText(int scale) {
+        return "4G / 5G size: " + scale + "%" + (scale == BarSettings.DEFAULT_NETWORK_SCALE ? " (default)" : "");
     }
 
     private void render() {
@@ -206,6 +241,8 @@ public final class SettingsActivity extends Activity {
         amPm.setEnabled(!current.clockFormat().is24Hour(DateFormat.is24HourFormat(this)));
         panelCarrier.setChecked(current.panelCarrier());
         panelWifi.setChecked(current.panelCellularOnWifi());
+        networkScale.setProgress(progressOf(current.networkScale()));
+        networkLabel.setText(networkText(current.networkScale()));
         applying = false;
         updatePreviews();
     }

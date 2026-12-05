@@ -73,11 +73,11 @@ abstract class RowBinding implements ViewTreeObserver.OnPreDrawListener,
         try {
             boolean requested = runtime.enabled() && runtime.onUnlockedShade() && root.isShown()
                     && root.getResources().getConfiguration().orientation == Configuration.ORIENTATION_PORTRAIT;
-            if (!requested || row.getWidth() == 0) {
+            if (!requested || !prepare() || row.getWidth() == 0) {
                 restore();
                 return true;
             }
-            row.getLocationInWindow(location);
+            locate(location);
             collectAvoidance(avoidance);
             if (!setEdges(avoidance) || !row.fits()) {
                 return !restore();
@@ -131,6 +131,14 @@ abstract class RowBinding implements ViewTreeObserver.OnPreDrawListener,
         runtime.detach(root);
     }
 
+    /** Gives subclasses a chance to size a row that is not laid out by its parent. */
+    boolean prepare() { return true; }
+
+    /** Window position of the row's left/top edge. */
+    void locate(int[] out) {
+        row.getLocationInWindow(out);
+    }
+
     boolean onActive() throws ReflectiveOperationException { return false; }
     boolean onRestored() { return false; }
     void position() {}
@@ -144,7 +152,7 @@ abstract class RowBinding implements ViewTreeObserver.OnPreDrawListener,
                 other[0] - location[0] + target.getWidth(), other[1] - location[1] + target.getHeight());
     }
 
-    private boolean setEdges(Rect blocker) {
+    boolean setEdges(Rect blocker) {
         WindowInsets insets = row.getRootWindowInsets();
         DisplayCutout cutout = insets == null ? null : insets.getDisplayCutout();
         int rowLeft = location[0];

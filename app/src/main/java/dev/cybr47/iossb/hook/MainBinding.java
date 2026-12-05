@@ -5,6 +5,7 @@ import android.graphics.Rect;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.RelativeLayout;
+import android.widget.TextView;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -16,6 +17,7 @@ final class MainBinding extends RowBinding {
     private final RelativeLayout contents;
     private final ViewGroup originalParent;
     private final View area, start, end;
+    private final TextView clock;
     private final View[] chips;
     private final ViewGroup.LayoutParams originalParams;
     private final int originalIndex;
@@ -42,9 +44,12 @@ final class MainBinding extends RowBinding {
         originalParams = area.getLayoutParams();
         start = SamsungSymbols.require(root, "status_bar_start_side_except_heads_up", View.class);
         end = SamsungSymbols.require(root, "status_bar_end_side_content", View.class);
-        hideWhenActive(SamsungSymbols.require(root, "clock", runtime.symbols.type(SamsungSymbols.CLOCK)));
-        hideWhenActive(SamsungSymbols.require(root, "battery",
-                runtime.symbols.type(SamsungSymbols.SYS + "battery.BatteryMeterView")));
+        clock = (TextView) SamsungSymbols.require(root, "clock", runtime.symbols.type(SamsungSymbols.CLOCK));
+        hideWhenActive(clock);
+        // One UI 9 renders its battery as a Compose view that StatusBarRoot adds to system_icons at
+        // runtime, next to the GONE legacy BatteryMeterView. Hiding the container covers both,
+        // along with statusIcons, whose drawables the row copies.
+        hideWhenActive(SamsungSymbols.require(root, "system_icons", ViewGroup.class));
         hideWhenActive(SamsungSymbols.find(root, "carrier_logo_container"));
         hideWhenActive(SamsungSymbols.find(root, "operator_name_frame"));
         chips = new View[] {
@@ -62,8 +67,15 @@ final class MainBinding extends RowBinding {
         defaultTint = runtime.symbols.field(SamsungSymbols.DARK, "DEFAULT_ICON_TINT").getInt(null);
         darkReceiver = Proxy.newProxyInstance(receiverType.getClassLoader(), new Class<?>[] {receiverType},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "onDarkChanged", "onDarkChangedWithContrast" -> {
+                    // onDarkChanged(areas, intensity, tint)
+                    case "onDarkChanged" -> {
                         receiveTint((List<?>) args[0], (Integer) args[2]);
+                        yield null;
+                    }
+                    // onDarkChangedWithContrast(areas, tint, contrastTint): args[2] is the
+                    // inverse colour, which painted the row black on dark backgrounds.
+                    case "onDarkChangedWithContrast" -> {
+                        receiveTint((List<?>) args[0], (Integer) args[1]);
                         yield null;
                     }
                     case "hashCode" -> System.identityHashCode(proxy);
@@ -72,6 +84,8 @@ final class MainBinding extends RowBinding {
                     default -> null;
                 });
         row.setInk(this::ink);
+        row.setTypeface(clock.getTypeface());
+        runtime.setTypeface(clock.getTypeface());
     }
 
     @Override
@@ -103,6 +117,9 @@ final class MainBinding extends RowBinding {
 
     @Override
     boolean onActive() {
+        // Samsung's clock follows Settings > Display > Font style, so mirror its typeface.
+        row.setTypeface(clock.getTypeface());
+        runtime.setTypeface(clock.getTypeface());
         float startAlpha = start.isShown() ? start.getAlpha() : 0f;
         row.showGroups(startAlpha, end.isShown() ? end.getAlpha() : 0f,
                 area.getVisibility() == View.VISIBLE ? area.getAlpha() : 0f);

@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.UserManager;
@@ -13,6 +14,7 @@ import android.view.ViewGroup;
 
 import dev.cybr47.iossb.core.BarSettings;
 import dev.cybr47.iossb.core.BarState;
+import dev.cybr47.iossb.core.ClassicRow;
 
 import io.github.libxposed.api.XposedInterface;
 
@@ -45,6 +47,7 @@ final class SystemUiRuntime {
     private Context context;
     private SharedPreferences preferences;
     private BarSettings settings = BarSettings.DEFAULT;
+    private Typeface typeface = ClassicRow.SYSTEM_FONT;
     private BarState current;
     private Object stateController;
     private Method getState, isDozing, collectFlow, cancelJob, networkFlow;
@@ -318,6 +321,12 @@ final class SystemUiRuntime {
     };
 
     BarSettings settings() { return settings; }
+
+    Typeface typeface() { return typeface; }
+
+    void setTypeface(Typeface value) {
+        if (value != null) typeface = value;
+    }
     BarState state() { return current; }
 
     boolean enabled() {

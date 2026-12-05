@@ -28,8 +28,11 @@ public final class ClassicRow extends ViewGroup {
     private final boolean preview;
     private final ClassicGlyphs glyphs = new ClassicGlyphs();
     private final TextPaint text = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
-    private final Typeface regular = Typeface.create(Typeface.DEFAULT, 500, false);
-    private final Typeface semibold = Typeface.create(Typeface.DEFAULT, 600, false);
+    /** Samsung's "sec" family follows the font chosen in Settings > Display > Font style. */
+    public static final Typeface SYSTEM_FONT = Typeface.create("sec", Typeface.NORMAL);
+    private Typeface base = SYSTEM_FONT;
+    private Typeface regular = Typeface.create(SYSTEM_FONT, 500, false);
+    private Typeface semibold = Typeface.create(SYSTEM_FONT, 600, false);
 
     private BarSettings settings = BarSettings.DEFAULT;
     private BarState state;
@@ -39,7 +42,8 @@ public final class ClassicRow extends ViewGroup {
     private Icons systemIcons, demoNotifications;
     private View notificationArea;
     private Edges edges = NONE;
-    private float density, iconScale, carrierTextSize, detailTextSize, clockTextSize, suffixTextSize;
+    private float density, iconScale, carrierTextSize, detailTextSize, clockTextSize, suffixTextSize,
+            networkTextSize;
     private int left, leftContentEnd, cutLeft, cutRight, right, rightStart, notificationEnd;
     private int notificationCount;
     private boolean active;
@@ -80,6 +84,16 @@ public final class ClassicRow extends ViewGroup {
 
     public Edges edges() {
         return edges;
+    }
+
+    /** Uses the typeface SystemUI itself renders the status bar with, so user font choices apply. */
+    public void setTypeface(Typeface typeface) {
+        if (typeface == null) typeface = SYSTEM_FONT;
+        if (typeface.equals(base)) return;
+        base = typeface;
+        regular = Typeface.create(typeface, 500, false);
+        semibold = Typeface.create(typeface, 600, false);
+        reflow();
     }
 
     public void setInk(Ink ink) {
@@ -145,8 +159,9 @@ public final class ClassicRow extends ViewGroup {
         fits = false;
         if (state == null || width <= 0) return;
         if (preview) {
-            edges = new Edges(dp(7), width / 2 - dp(11), width / 2 + dp(11),
-                    width - dp(7), 0, 0);
+            // The shade header sits below the camera, so its preview has no cutout gap.
+            int gap = panel ? 0 : dp(11);
+            edges = new Edges(dp(7), width / 2 - gap, width / 2 + gap, width - dp(7), 0, 0);
         }
         left = Math.min(width, Math.max(0, edges.left()));
         right = Math.min(width, Math.max(left, edges.right()));
@@ -157,13 +172,14 @@ public final class ClassicRow extends ViewGroup {
         if (!panel) {
             rightWidth += dp(5) + measure(clock.time(), clockTextSize, semibold);
             if (!clock.suffix().isEmpty()) {
-                rightWidth += dp(2) + measure(clock.suffix(), suffixTextSize, semibold);
+                rightWidth += suffixGap() + measure(clock.suffix(), suffixTextSize, semibold);
             }
         }
         rightStart = (int) Math.floor(right - rightWidth);
 
         BarState.Radio radio = state.radio();
         network = radio.mobileText();
+        networkTextSize = detailTextSize * settings.networkScale() / 100f;
         float radioWidth = 0f;
         if (radio.cellular(panel, settings)) radioWidth += ClassicGlyphs.CELL_WIDTH * iconScale;
         if (radio.airplaneIcon()) radioWidth += 14 * iconScale;
@@ -173,7 +189,7 @@ public final class ClassicRow extends ViewGroup {
         }
         if (!network.isEmpty()) {
             if (radioWidth > 0) radioWidth += dp(2);
-            radioWidth += measure(network, detailTextSize, semibold);
+            radioWidth += measure(network, networkTextSize, semibold);
         }
         int leftLimit = cutLeft;
         if (edges.chipEnd() > edges.chipStart() && edges.chipStart() < cutLeft) {
@@ -231,7 +247,7 @@ public final class ClassicRow extends ViewGroup {
         carrierTextSize = sp(12);
         detailTextSize = sp(10.5f);
         clockTextSize = sp(12.5f);
-        suffixTextSize = sp(9);
+        suffixTextSize = clockTextSize;
     }
 
     @Override
@@ -271,7 +287,7 @@ public final class ClassicRow extends ViewGroup {
         if (radio.wifi()) glyphs.wifi(canvas, x, glyphY, iconScale, tint,
                 radio.wifiBars(), radio.wifiWarning());
         if (radio.airplaneIcon()) glyphs.airplane(canvas, x, glyphY, iconScale, tint);
-        if (!network.isEmpty()) label(canvas, network, x, detailTextSize, semibold, tint);
+        if (!network.isEmpty()) label(canvas, network, x, networkTextSize, semibold, tint);
     }
 
     private void drawBatteryAndClock(Canvas canvas) {
@@ -285,7 +301,7 @@ public final class ClassicRow extends ViewGroup {
             x = label(canvas, clock.time(), x + ClassicGlyphs.BATTERY_WIDTH * iconScale + dp(5),
                     clockTextSize, semibold, tint);
             if (!clock.suffix().isEmpty()) {
-                label(canvas, clock.suffix(), x + dp(2), suffixTextSize, semibold, tint);
+                label(canvas, clock.suffix(), x + suffixGap(), suffixTextSize, semibold, tint);
             }
         }
     }
@@ -315,6 +331,10 @@ public final class ClassicRow extends ViewGroup {
     private void drawPanelIcons(Canvas canvas) {
         if (systemIcons == null || systemIcons.count() == 0) return;
         int step = dp(16), dotWidth = dp(5.5f);
+        if (cutLeft == cutRight) {
+            drawCentredPanelIcons(canvas, step, dotWidth);
+            return;
+        }
         BarGeometry.SystemIcons layout = BarGeometry.systemIcons(
                 Math.max(0, cutLeft - leftContentEnd - dp(3)),
                 Math.max(0, rightStart - cutRight - dp(3)), systemIcons.count(), step, dotWidth);
@@ -326,6 +346,21 @@ public final class ClassicRow extends ViewGroup {
             x += step;
         }
         if (layout.dotOnRight()) drawDot(canvas, cutRight + layout.right() * step, dotWidth);
+    }
+
+    /** No cutout in the way: one contiguous group centred on the row, kept clear of both sides. */
+    private void drawCentredPanelIcons(Canvas canvas, int step, int dotWidth) {
+        int start = leftContentEnd + dp(6), end = rightStart - dp(6);
+        int room = Math.max(0, end - start), total = systemIcons.count();
+        int count = Math.min(total, room / step);
+        boolean dot = count < total;
+        if (dot) count = Math.max(0, Math.min(count, (room - dotWidth) / step));
+        int width = count * step + (dot ? dotWidth : 0);
+        if (width <= 0) return;
+        int x = Math.round(cutLeft - width / 2f);
+        x = Math.max(start, Math.min(x, end - width));
+        for (int i = 0; i < count; i++, x += step) drawSystemIcon(systemIcons, i, canvas, x, step, 1f);
+        if (dot) drawDot(canvas, x, dotWidth);
     }
 
     private void drawSystemIcon(Icons icons, int index, Canvas canvas, int x, int slot, float alpha) {
@@ -341,13 +376,12 @@ public final class ClassicRow extends ViewGroup {
         style(size, font);
         text.setColor(tint);
         float baseline = glyphY - (text.ascent() + text.descent()) / 2f;
-        if (font == semibold && size == suffixTextSize) {
-            style(clockTextSize, semibold);
-            baseline = glyphY - (text.ascent() + text.descent()) / 2f;
-            style(size, font);
-        }
         canvas.drawText(value, x, baseline, text);
         return x + text.measureText(value);
+    }
+
+    private float suffixGap() {
+        return measure(" ", clockTextSize, semibold);
     }
 
     private float measure(String value, float size, Typeface font) {

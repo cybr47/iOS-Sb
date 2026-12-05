@@ -19,6 +19,14 @@ Analyzed `SystemUI-OneUI9-S25.apk` by inspecting the binary manifest, resource t
 | Shade system icons and tint | `StatusIconContainer`, `StatusIconDisplayable`, `StatusBarIconView`, `TintedIconManager.mColor`, `setTint(int, int)` | Use active native assets and honor visibility, blocked and ignored slots. Split around the cutout, prioritize critical entries at overflow, and retain shade tint. |
 | Keyguard and privacy | `layout/keyguard_status_bar`, `KeyguardStatusBarView`, `StatusBarStateControllerImpl.getState()`, `isDozing()`, `privacy_container`, `OngoingPrivacyChip`, `PrivacyDotViewControllerImpl` | Activate custom rows in unlocked shade state. Leave camera/microphone privacy surfaces intact and budget room for the shade chip. |
 
+### 0.1.2 corrections
+
+- `DarkReceiver.onDarkChangedWithContrast(ArrayList, int tint, int contrastTint)`: `DarkIconDispatcherImpl` calls `onDarkChanged` and then this method. The row previously read argument 2 (the contrast tint) here, so it was always the inverse colour. It now reads argument 1.
+- The main bar battery is a Compose view that `StatusBarRootKt` adds to `id/system_icons` beside the GONE `BatteryMeterView`. The row now hides the whole `system_icons` container while active.
+- `combined_qs_header` is a `NoRemeasureMotionLayout`. A child that is missing from its MotionScene constraint sets is measured to zero, so the panel row never had a width. The panel row now lives in the header's `ViewGroupOverlay`, is sized from `shade_header_system_icons`, and hides that container (status icons, legacy battery and `SamsungShadeHeaderControllerExt.batteryComposeView`) along with `carrier_group`.
+- The shade header sits below the camera, so panel system icons form one centred group. A cutout gap is reserved only when the row shares vertical pixels with the cutout.
+- Text uses the native clock's typeface (`QSClock` extends `TextView`, `fontFamily="sec"`), so Samsung's Font style setting applies. AM/PM uses the clock size. The network type label scales from 50% to 150%.
+
 These are static findings from the supplied APK. Live activity and header visibility, animations and boot-time preference delivery still need testing on the Galaxy S25.
 
 Dual SIM selection prefers the active mobile data subscription, then default data, default voice or the first active subscription. Reception, carrier and network type come from that selected subscription. The network type uses Android's NR NSA and NR Advanced display overrides on LTE where applicable. Unvalidated Wi-Fi can show a small warning. Emergency-only service, airplane mode and an absent SIM have distinct presentations.
