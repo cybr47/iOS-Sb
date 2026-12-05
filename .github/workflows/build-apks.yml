@@ -1,0 +1,17 @@
+name: Build APKs
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-dependencies:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify published libxposed versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          for artifact in api service; do
+            curl --retry 3 -fsS "https://repo.maven.apache.org/maven2/io/github/libxposed/$artifact/maven-metadata.xml"
+          done
