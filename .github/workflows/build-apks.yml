@@ -1,17 +1,92 @@
 name: Build APKs
+
 on:
   push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
-  verify-dependencies:
+  build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
-      - name: Verify published libxposed versions
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Android SDK 37
+        run: sdkmanager --install 'platforms;android-37' 'build-tools;37.0.0'
+      - name: Check Gradle wrapper
+        run: |
+          echo '497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7  gradle/wrapper/gradle-wrapper.jar' | sha256sum -c
+      - name: Build and run presentation tests
+        run: ./gradlew --no-daemon --console=plain --stacktrace testDebugUnitTest assembleDebug assembleRelease
+      - name: Verify and package APKs
+        id: package
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.ANDROID_SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.ANDROID_SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_SIGNING_KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
-          for artifact in api service; do
-            curl --retry 3 -fsS "https://repo.maven.apache.org/maven2/io/github/libxposed/$artifact/maven-metadata.xml"
+          build_tools="$ANDROID_HOME/build-tools/37.0.0"
+          debug=app/build/outputs/apk/debug/app-debug.apk
+          release=app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$debug"
+          test -s "$release"
+          mkdir -p dist/apks
+          release_status=release-unsigned
+
+          if [[ -n "$SIGNING_KEYSTORE_B64$SIGNING_STORE_PASSWORD$SIGNING_KEY_ALIAS$SIGNING_KEY_PASSWORD" ]]; then
+            : "${SIGNING_KEYSTORE_B64:?Set the complete signing secret set}"
+            : "${SIGNING_STORE_PASSWORD:?Set the complete signing secret set}"
+            : "${SIGNING_KEY_ALIAS:?Set the complete signing secret set}"
+            : "${SIGNING_KEY_PASSWORD:?Set the complete signing secret set}"
+            key_file="$(mktemp)"
+            trap 'rm -f "$key_file"' EXIT
+            printf '%s' "$SIGNING_KEYSTORE_B64" | base64 -d > "$key_file"
+            for variant in debug release; do
+              source="$debug"
+              if [[ "$variant" == release ]]; then source="$release"; fi
+              "$build_tools/apksigner" sign --ks "$key_file" --ks-key-alias "$SIGNING_KEY_ALIAS" \
+                --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD \
+                --out "dist/apks/app-$variant.apk" "$source"
+              "$build_tools/apksigner" verify "dist/apks/app-$variant.apk"
+            done
+            release_status=release-signed
+          else
+            cp "$debug" dist/apks/app-debug.apk
+            cp "$release" dist/apks/app-release.apk
+            "$build_tools/apksigner" verify dist/apks/app-debug.apk
+            if "$build_tools/apksigner" verify dist/apks/app-release.apk >/dev/null 2>&1; then
+              echo 'Expected an unsigned release APK without signing secrets' >&2
+              exit 1
+            fi
+            echo '### The release APK requires signing before installation' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          python3 scripts/verify_apks.py dist/apks/app-debug.apk dist/apks/app-release.apk
+          for apk in dist/apks/*.apk; do
+            "$build_tools/aapt2" dump badging "$apk" | tee "$apk.badging"
+            grep -q "package: name='dev.cybr47.iossb'" "$apk.badging"
+            grep -q "launchable-activity: name='dev.cybr47.iossb.ui.SettingsActivity'" "$apk.badging"
           done
+          name="iOS-Sb-${GITHUB_SHA:0:8}-$release_status"
+          (cd dist/apks && zip -q -X "../$name.zip" app-debug.apk app-release.apk)
+          unzip -t "dist/$name.zip"
+          printf 'name=%s\n' "$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: dist/${{ steps.package.outputs.name }}.zip
+          if-no-files-found: error
+          compression-level: 0
