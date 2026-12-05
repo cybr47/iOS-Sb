@@ -56,6 +56,10 @@ final class PreviewBar extends LinearLayout {
 
     void setContent(BarSettings settings, BarState state) {
         cluster.setContent(settings, state);
+        if (panel) {
+            setAlpha(settings.enabled() ? 1f : .4f);
+            return;
+        }
         LayoutParams params = (LayoutParams) gap.getLayoutParams();
         int width = Math.round(settings.clockGap() * density);
         if (params.width != width) {
