@@ -9,6 +9,7 @@ import dev.cybr47.iossb.core.ClassicRow;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.Map;
 
 final class NotificationStrip {
@@ -18,6 +19,7 @@ final class NotificationStrip {
     private final Method setX, isVisible, isBlocked;
     private final ArrayList<View> eligible = new ArrayList<>();
     private final ArrayList<Object> eligibleStates = new ArrayList<>();
+    private final IdentityHashMap<View, Integer> accessibility = new IdentityHashMap<>();
     private boolean moving;
 
     NotificationStrip(SamsungSymbols symbols, ViewGroup source, ClassicRow row)
@@ -43,7 +45,13 @@ final class NotificationStrip {
 
     void setMoving(boolean moving) {
         this.moving = moving;
-        if (!moving) row.setNotificationCount(0);
+        if (!moving) {
+            accessibility.forEach(View::setImportantForAccessibility);
+            accessibility.clear();
+            eligible.clear();
+            eligibleStates.clear();
+            row.setNotificationCount(0);
+        }
         source.requestLayout();
     }
 
@@ -65,6 +73,7 @@ final class NotificationStrip {
             eligibleStates.add(state);
         }
         BarGeometry.Notifications layout = row.notifications(eligible.size());
+        accessibility.keySet().removeIf(view -> view.getParent() != source);
         for (int i = 0; i < eligible.size(); i++) {
             Object state = eligibleStates.get(i);
             View icon = eligible.get(i);
@@ -75,6 +84,7 @@ final class NotificationStrip {
                 float x = i * layout.step() + (layout.step() - icon.getWidth()) / 2f;
                 setX.invoke(state, x);
             }
+            accessibility.putIfAbsent(icon, icon.getImportantForAccessibility());
             icon.setImportantForAccessibility(shown ? View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                     : View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }

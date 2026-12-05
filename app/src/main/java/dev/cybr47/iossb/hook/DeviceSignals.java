@@ -56,7 +56,7 @@ final class DeviceSignals {
     private TelephonyDisplayInfo display;
     private int cellLevel, dataRat, wifiLevel = -1, nativeWifi = -1;
     private boolean nativeWifiWarning, wifiWarning, dataEnabled, dataConnected, airplane;
-    private String carrier = "";
+    private String carrier = "", simName = "";
     private BarState.Battery battery = new BarState.Battery(0, false, false);
     private BarState previous;
     private boolean running, receiverRegistered, observerRegistered, wifiRegistered;
@@ -137,6 +137,9 @@ final class DeviceSignals {
 
     BarState snapshot() {
         BarState.MobileService current = airplane ? BarState.MobileService.AIRPLANE : service;
+        if (!airplane && dataConnected && current == BarState.MobileService.NO_SERVICE) {
+            current = BarState.MobileService.IN_SERVICE;
+        }
         int bars = nativeWifi >= 0 ? nativeWifi : wifiLevel;
         boolean warning = nativeWifi >= 0 ? nativeWifiWarning || wifiWarning : wifiWarning;
         String rat = radioType();
@@ -295,7 +298,7 @@ final class DeviceSignals {
         List<SubscriptionInfo> lines = subscriptions.getActiveSubscriptionInfoList();
         if (lines == null || lines.isEmpty()) {
             disconnectLine();
-            carrier = "";
+            carrier = simName = "";
             service = BarState.MobileService.NO_SIM;
             publish();
             return;
@@ -334,7 +337,7 @@ final class DeviceSignals {
             });
         }
         CharSequence simCarrier = preferred.getCarrierName();
-        carrier = simCarrier == null ? "" : simCarrier.toString();
+        simName = simCarrier == null ? "" : simCarrier.toString();
         updateCarrier();
         publish();
     }
@@ -357,7 +360,7 @@ final class DeviceSignals {
     private void updateCarrier() {
         if (line == null) return;
         String operator = line.getNetworkOperatorName();
-        if (operator != null && !operator.isBlank()) carrier = operator;
+        carrier = operator == null || operator.isBlank() ? simName : operator;
     }
 
     private void setService(ServiceState value) {
@@ -434,11 +437,8 @@ final class DeviceSignals {
         @Override
         public void onDataConnectionStateChanged(int state, int networkType) {
             if (!current()) return;
-            if (networkType != TelephonyManager.NETWORK_TYPE_UNKNOWN) dataRat = networkType;
+            dataRat = networkType;
             dataConnected = state == TelephonyManager.DATA_CONNECTED;
-            if (dataConnected && service == BarState.MobileService.UNKNOWN) {
-                service = BarState.MobileService.IN_SERVICE;
-            }
             publish();
         }
 

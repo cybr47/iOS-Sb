@@ -62,7 +62,7 @@ final class ClassicGlyphs {
         };
         float width = 18.55f * battery.level() / 100f;
         if (width > 0f) {
-            color(fill, 1f);
+            color(fill, battery.fill() == BarState.Fill.NORMAL ? 1f : Color.alpha(tint) / 255f);
             float radius = Math.min(1.25f, width / 2f);
             canvas.drawRoundRect(2.08f, 2.25f, 2.08f + width, 9.45f, radius, radius, paint);
         }
@@ -71,10 +71,10 @@ final class ClassicGlyphs {
             paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setStrokeWidth(.8f);
             paint.setStyle(Paint.Style.FILL_AND_STROKE);
-            color(0xff20482e, .86f);
+            color(0xff20482e, .86f * Color.alpha(tint) / 255f);
             canvas.drawPath(BOLT, paint);
             paint.setStyle(Paint.Style.FILL);
-            color(Color.WHITE, 1f);
+            color(Color.WHITE, Color.alpha(tint) / 255f);
             canvas.drawPath(BOLT, paint);
         }
         canvas.restore();

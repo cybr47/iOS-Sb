@@ -23,7 +23,6 @@ final class MainBinding extends RowBinding {
     private final Method addDark, removeDark, inAreas;
     private final Rect inkBounds = new Rect();
     private final ArrayList<Rect> tintAreas = new ArrayList<>();
-    private List<Rect> lastTintAreas = List.of();
     private int tint = Color.WHITE, defaultTint = Color.WHITE;
     private boolean moved, darkRegistered;
     private float originalTransitionAlpha;
@@ -104,9 +103,14 @@ final class MainBinding extends RowBinding {
 
     @Override
     boolean onActive() {
-        row.showGroups(start.isShown() ? start.getAlpha() : 0f, end.isShown() ? end.getAlpha() : 0f,
+        float startAlpha = start.isShown() ? start.getAlpha() : 0f;
+        row.showGroups(startAlpha, end.isShown() ? end.getAlpha() : 0f,
                 area.getVisibility() == View.VISIBLE ? area.getAlpha() : 0f);
-        if (moved) return false;
+        if (moved) {
+            float transitionAlpha = originalTransitionAlpha * startAlpha;
+            if (area.getTransitionAlpha() != transitionAlpha) area.setTransitionAlpha(transitionAlpha);
+            return false;
+        }
         // Moving the wrapper keeps the native icon container, binder and animation states intact.
         originalTransitionAlpha = area.getTransitionAlpha();
         originalParent.removeView(area);
@@ -133,13 +137,12 @@ final class MainBinding extends RowBinding {
     }
 
     private void receiveTint(List<?> areas, int next) {
-        boolean areasChanged = !lastTintAreas.equals(areas);
+        boolean areasChanged = !tintAreas.equals(areas);
         if (tint == next && !areasChanged) return;
         tint = next;
         if (areasChanged) {
             tintAreas.clear();
             for (Object area : areas) if (area instanceof Rect rect) tintAreas.add(new Rect(rect));
-            lastTintAreas = tintAreas;
         }
         row.invalidate();
     }

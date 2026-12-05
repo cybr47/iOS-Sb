@@ -2,6 +2,7 @@ package dev.cybr47.iossb.hook;
 
 import android.content.res.Configuration;
 import android.graphics.Rect;
+import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.View;
 import android.view.ViewGroup;
@@ -110,6 +111,7 @@ abstract class RowBinding implements ViewTreeObserver.OnPreDrawListener,
         try {
             restore();
         } finally {
+            if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(this);
             runtime.problem("Restored the Samsung bar after a view mismatch", error);
         }
     }
@@ -145,13 +147,21 @@ abstract class RowBinding implements ViewTreeObserver.OnPreDrawListener,
     private boolean setEdges(Rect blocker) {
         WindowInsets insets = row.getRootWindowInsets();
         DisplayCutout cutout = insets == null ? null : insets.getDisplayCutout();
-        if (cutout == null || cutout.getBoundingRectTop().isEmpty()) return false;
+        int rowLeft = location[0];
+        if (cutout == null || cutout.getBoundingRectTop().isEmpty()) {
+            Display display = row.getDisplay();
+            if (display == null) return false;
+            cutout = display.getCutout();
+            if (cutout == null || cutout.getBoundingRectTop().isEmpty()) return false;
+            row.getLocationOnScreen(other);
+            rowLeft = other[0];
+        }
         Rect cut = cutout.getBoundingRectTop();
         int width = row.getWidth(), margin = row.dp(3);
-        int cutLeft = cut.left - location[0] - margin;
-        int cutRight = cut.right - location[0] + margin;
+        int cutLeft = cut.left - rowLeft - margin;
+        int cutRight = cut.right - rowLeft + margin;
         if (cutLeft < width / 4 || cutRight > width * 3 / 4) return false;
-        int left = Math.max(row.dp(1), cutout.getSafeInsetLeft() - location[0] + margin);
+        int left = Math.max(row.dp(1), cutout.getSafeInsetLeft() - rowLeft + margin);
         int right = width - Math.max(row.dp(1), cutout.getSafeInsetRight());
         int chipStart = 0, chipEnd = 0;
         if (!blocker.isEmpty()) {

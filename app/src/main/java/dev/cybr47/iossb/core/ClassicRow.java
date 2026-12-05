@@ -56,6 +56,7 @@ public final class ClassicRow extends ViewGroup {
         setLayoutDirection(LAYOUT_DIRECTION_LTR);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         setWillNotDraw(false);
+        text.setFontFeatureSettings("tnum");
         refreshDimensions();
     }
 
@@ -104,7 +105,7 @@ public final class ClassicRow extends ViewGroup {
 
     public BarGeometry.Notifications notifications(int eligible) {
         return BarGeometry.notifications(Math.max(0, notificationEnd - cutRight), eligible,
-                dp(16), dp(13.5f), dp(5.5f));
+                dp(16), dp(13), dp(5.5f));
     }
 
     public void setNotificationCount(int count) {
@@ -248,7 +249,6 @@ public final class ClassicRow extends ViewGroup {
     @Override
     protected void dispatchDraw(Canvas canvas) {
         if (notificationArea == null || !active || !fits || startAlpha <= 0) return;
-        notificationArea.setTransitionAlpha(startAlpha);
         canvas.save();
         canvas.clipRect(cutRight, 0, notificationEnd, getHeight());
         super.dispatchDraw(canvas);
@@ -358,7 +358,6 @@ public final class ClassicRow extends ViewGroup {
     private void style(float size, Typeface font) {
         text.setTextSize(size);
         text.setTypeface(font);
-        text.setFontFeatureSettings("tnum");
     }
 
     private static int withAlpha(int color, float alpha) {
