@@ -1,0 +1,142 @@
+package dev.cybr47.iossb.hook;
+
+import android.graphics.Color;
+import android.graphics.Rect;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+
+/**
+ * Home screen and in-app status bar.
+ *
+ * <p>Left: Samsung's own clock, then its notification icons with an iOS-like gap between them.
+ * Right: One UI's system icons where it places them, then the iOS cluster (mobile signal with
+ * smart connectivity, Wi-Fi, percentage and battery).
+ */
+final class HomeBinding extends Binding {
+    private final View clockContainer;
+    private final TextView clock;
+    private final Object dispatcher, receiver;
+    private final Method addDark, removeDark, inAreas;
+    private final int defaultTint;
+    private final ArrayList<Rect> areas = new ArrayList<>();
+    private int darkTint = Color.WHITE;
+    private int originalGap = Integer.MIN_VALUE;
+    private boolean registered;
+
+    HomeBinding(SystemUiRuntime runtime, ViewGroup root, Object dispatcher) throws ReflectiveOperationException {
+        super(runtime, root,
+                (LinearLayout) SamsungSymbols.require(root, "system_icons", LinearLayout.class),
+                (ViewGroup) SamsungSymbols.require(root, "statusIcons",
+                        runtime.symbols.type(SamsungSymbols.STATUS_ICONS)), false);
+        clockContainer = SamsungSymbols.require(root, "left_clock_container", LinearLayout.class);
+        clock = (TextView) SamsungSymbols.require(root, "clock", TextView.class);
+        this.dispatcher = dispatcher;
+        Class<?> receiverType = runtime.symbols.type(SamsungSymbols.DARK + "$DarkReceiver");
+        addDark = runtime.symbols.method(SamsungSymbols.DARK, "addDarkReceiver", receiverType);
+        removeDark = runtime.symbols.method(SamsungSymbols.DARK, "removeDarkReceiver", receiverType);
+        inAreas = runtime.symbols.method(SamsungSymbols.DARK, "isInAreas", Collection.class, View.class);
+        defaultTint = runtime.symbols.field(SamsungSymbols.DARK, "DEFAULT_ICON_TINT").getInt(null);
+        receiver = Proxy.newProxyInstance(receiverType.getClassLoader(), new Class<?>[] {receiverType},
+                (proxy, method, args) -> switch (method.getName()) {
+                    // onDarkChanged(ArrayList areas, float intensity, int tint)
+                    case "onDarkChanged" -> {
+                        dark((List<?>) args[0], (Integer) args[2]);
+                        yield null;
+                    }
+                    // onDarkChangedWithContrast(ArrayList areas, int tint, int contrastTint)
+                    case "onDarkChangedWithContrast" -> {
+                        dark((List<?>) args[0], (Integer) args[1]);
+                        yield null;
+                    }
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    case "toString" -> "IosStatusBarDarkReceiver";
+                    default -> null;
+                });
+        runtime.setTypeface(clock.getTypeface());
+    }
+
+    @Override
+    void attach() throws ReflectiveOperationException {
+        super.attach();
+        addDark.invoke(dispatcher, receiver);
+        registered = true;
+    }
+
+    @Override
+    void close() throws ReflectiveOperationException {
+        try {
+            if (registered) removeDark.invoke(dispatcher, receiver);
+            registered = false;
+        } finally {
+            super.close();
+        }
+    }
+
+    private void dark(List<?> next, int tint) {
+        areas.clear();
+        if (next != null) for (Object area : next) if (area instanceof Rect rect) areas.add(new Rect(rect));
+        darkTint = tint;
+        applyTint();
+    }
+
+    private void applyTint() {
+        try {
+            boolean inside = areas.isEmpty() || Boolean.TRUE.equals(inAreas.invoke(null, areas, cluster));
+            cluster.setTint(inside ? darkTint : defaultTint);
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            runtime.problem("Unable to apply the status bar tint", error);
+            cluster.setTint(darkTint);
+        }
+    }
+
+    @Override
+    void onActivate() {
+        applyGap();
+    }
+
+    @Override
+    void onDeactivate() {
+        if (originalGap == Integer.MIN_VALUE) return;
+        if (clockContainer.getLayoutParams() instanceof ViewGroup.MarginLayoutParams params) {
+            params.setMarginEnd(originalGap);
+            clockContainer.setLayoutParams(params);
+        }
+        originalGap = Integer.MIN_VALUE;
+    }
+
+    @Override
+    void onUpdate() {
+        applyGap();
+        applyTint();
+    }
+
+    @Override
+    boolean onFrame() {
+        runtime.setTypeface(clock.getTypeface());
+        cluster.setTypeface(clock.getTypeface());
+        applyTint();
+        // Never skip frames for the gap: if Samsung keeps resetting it, the bar must still draw.
+        applyGap();
+        return false;
+    }
+
+    /** Sets the clock container's end margin, which is what separates it from the notifications. */
+    private boolean applyGap() {
+        if (!(clockContainer.getLayoutParams() instanceof ViewGroup.MarginLayoutParams params)) return false;
+        int gap = Math.round(runtime.settings().clockGap() * root.getResources().getDisplayMetrics().density);
+        if (params.getMarginEnd() == gap) return false;
+        if (originalGap == Integer.MIN_VALUE) originalGap = params.getMarginEnd();
+        params.setMarginEnd(gap);
+        clockContainer.setLayoutParams(params);
+        return true;
+    }
+}

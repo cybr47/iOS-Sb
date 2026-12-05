@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.database.ContentObserver;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -23,12 +22,9 @@ import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyCallback;
 import android.telephony.TelephonyDisplayInfo;
 import android.telephony.TelephonyManager;
-import android.text.format.DateFormat;
 
 import dev.cybr47.iossb.core.BarState;
 
-import java.time.LocalTime;
-import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,7 +55,7 @@ final class DeviceSignals {
     private String carrier = "", simName = "";
     private BarState.Battery battery = new BarState.Battery(0, false, false);
     private BarState previous;
-    private boolean running, receiverRegistered, observerRegistered, wifiRegistered;
+    private boolean running, receiverRegistered, wifiRegistered;
     private boolean subscriptionsRegistered, activeRegistered;
 
     DeviceSignals(Context context, Handler main, Runnable onChanged, Consumer<Throwable> unavailable) {
@@ -85,9 +81,6 @@ final class DeviceSignals {
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_BATTERY_CHANGED);
         filter.addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED);
-        filter.addAction(Intent.ACTION_TIME_TICK);
-        filter.addAction(Intent.ACTION_TIME_CHANGED);
-        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         filter.addAction(Intent.ACTION_LOCALE_CHANGED);
         filter.addAction(Intent.ACTION_SCREEN_ON);
         filter.addAction(Intent.ACTION_CONFIGURATION_CHANGED);
@@ -98,11 +91,6 @@ final class DeviceSignals {
             Intent sticky = context.registerReceiver(events, filter, null, main, Context.RECEIVER_EXPORTED);
             receiverRegistered = true;
             if (sticky != null) readBattery(sticky);
-        });
-        safely(() -> {
-            context.getContentResolver().registerContentObserver(Settings.System.getUriFor(
-                    Settings.System.TIME_12_24), false, timeFormat);
-            observerRegistered = true;
         });
         if (connectivity != null) safely(() -> {
             connectivity.registerNetworkCallback(new NetworkRequest.Builder()
@@ -126,11 +114,10 @@ final class DeviceSignals {
         if (!running) return;
         running = false;
         if (receiverRegistered) safely(() -> context.unregisterReceiver(events));
-        if (observerRegistered) safely(() -> context.getContentResolver().unregisterContentObserver(timeFormat));
         if (wifiRegistered) safely(() -> connectivity.unregisterNetworkCallback(wifiCallback));
         if (subscriptionsRegistered) safely(() -> subscriptions.removeOnSubscriptionsChangedListener(onSubscriptions));
         if (activeRegistered) safely(() -> telephony.unregisterTelephonyCallback(onActiveData));
-        receiverRegistered = observerRegistered = wifiRegistered = subscriptionsRegistered = activeRegistered = false;
+        receiverRegistered = wifiRegistered = subscriptionsRegistered = activeRegistered = false;
         disconnectLine();
         wifiNetworks.clear();
     }
@@ -143,9 +130,7 @@ final class DeviceSignals {
         int bars = nativeWifi >= 0 ? nativeWifi : wifiLevel;
         boolean warning = nativeWifi >= 0 ? nativeWifiWarning || wifiWarning : wifiWarning;
         String rat = radioType();
-        return new BarState(new BarState.Radio(carrier, current, cellLevel, bars, warning,
-                dataEnabled, rat), battery, LocalTime.now().truncatedTo(ChronoUnit.MINUTES),
-                DateFormat.is24HourFormat(context));
+        return new BarState(new BarState.Radio(current, cellLevel, bars, warning, dataEnabled, rat), battery);
     }
 
     void nativeBattery(int level, boolean charging, boolean powerSave) {
@@ -185,13 +170,6 @@ final class DeviceSignals {
                 default -> { }
             }
             publish();
-        }
-    };
-
-    private final ContentObserver timeFormat = new ContentObserver(null) {
-        @Override
-        public void onChange(boolean selfChange) {
-            main.post(DeviceSignals.this::publish);
         }
     };
 

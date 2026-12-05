@@ -2,28 +2,20 @@ package dev.cybr47.iossb.ui;
 
 import android.app.Activity;
 import android.content.res.Configuration;
-import android.database.ContentObserver;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
-import android.provider.Settings;
-import android.text.Editable;
-import android.text.InputFilter;
-import android.text.TextWatcher;
-import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -31,20 +23,16 @@ import android.widget.Toast;
 
 import dev.cybr47.iossb.core.BarSettings;
 import dev.cybr47.iossb.core.BarState;
-import dev.cybr47.iossb.core.ClassicRow;
 
-import java.time.LocalTime;
 import java.util.function.IntConsumer;
 
 public final class SettingsActivity extends Activity {
     private SettingsConnection connection;
-    private ClassicRow home, panel;
-    private final PreviewIcons notifications = new PreviewIcons(false, 5);
-    private final PreviewIcons systemIcons = new PreviewIcons(true, 4);
-    private Switch enabled, amPm, panelCarrier, panelWifi;
-    private Spinner percent, clock;
-    private EditText carrier;
-    private TextView status;
+    private PreviewBar home, panel;
+    private Switch enabled, networkType;
+    private Spinner percent;
+    private SeekBar networkScale, clockGap;
+    private TextView status, networkLabel, gapLabel;
     private boolean applying;
     private boolean dark;
     private int pageColor, surfaceColor, textColor, secondaryColor, accentColor;
@@ -84,8 +72,8 @@ public final class SettingsActivity extends Activity {
         add(page, status, 6);
 
         LinearLayout previews = section(page, "Live previews");
-        preview(previews, "Main status bar", false);
-        preview(previews, "Quick Settings and notifications", true);
+        home = preview(previews, "Status bar", false);
+        panel = preview(previews, "Quick Settings and notifications", true);
         dropdown(previews, "Preview connection", new String[]{
                 "Wi-Fi", "4G", "5G", "Mobile data off", "Wi-Fi without internet", "Airplane mode",
                 "Airplane mode with Wi-Fi", "No SIM", "Emergency calls only"
@@ -94,54 +82,41 @@ public final class SettingsActivity extends Activity {
             updatePreviews();
         });
         dropdown(previews, "Preview battery", new String[]{
-                "100%", "1% · Low battery", "39% · Charging", "62% · Power saving"
+                "100%", "15% · Low battery", "39% · Charging", "62% · Power saving"
         }, position -> {
             previewBattery = position;
             updatePreviews();
         });
-        dropdown(previews, "Preview notifications", new String[]{
-                "More than three", "Three", "Two", "One", "None"
-        }, position -> {
-            notifications.setCount(position == 0 ? 5 : 4 - position);
-            updatePreviews();
-        });
 
         LinearLayout general = section(page, "General");
-        enabled = toggle(general, "Enable custom status bar", ignored -> saveControls());
-        add(general, text("Custom carrier name", 14, textColor, true), 12);
-        carrier = new EditText(this);
-        carrier.setSingleLine(true);
-        carrier.setHint("Use device carrier");
-        carrier.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1024)});
-        carrier.setTextColor(textColor);
-        carrier.setHintTextColor(secondaryColor);
-        carrier.setTextSize(15);
-        carrier.setContentDescription("Custom carrier name");
-        carrier.setSelectAllOnFocus(false);
-        general.addView(carrier, new LinearLayout.LayoutParams(-1, -2));
-        carrier.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable value) {
-                if (!applying) save(value.toString());
-            }
-        });
-        button(general, "Use device carrier", () -> save(null));
-        button(general, "Hide carrier name", () -> save(""));
+        enabled = toggle(general, "Enable iOS status bar", checked ->
+                save(connection.settings().withEnabled(checked)));
         percent = dropdown(general, "Battery percentage", new String[]{
                 "Show only in Quick Settings", "Show everywhere", "Hide everywhere"
-        }, ignored -> saveControls());
+        }, position -> save(connection.settings()
+                .withBatteryPercent(BarSettings.BatteryPercent.values()[position])));
+
+        LinearLayout network = section(page, "Mobile network");
+        add(network, text("The status bar hides the mobile signal while Wi-Fi is connected. "
+                + "Quick Settings always shows both.", 14, secondaryColor, false), 4);
+        networkType = toggle(network, "Show 4G / 5G on mobile data", checked ->
+                save(connection.settings().withNetworkType(checked)));
+        networkLabel = text("", 14, textColor, true);
+        add(network, networkLabel, 12);
+        networkScale = slider(network, "4G / 5G size", BarSettings.MIN_NETWORK_SCALE,
+                BarSettings.MAX_NETWORK_SCALE, 5, value -> {
+                    networkLabel.setText(scaleText(value));
+                    save(connection.settings().withNetworkScale(value));
+                });
 
         LinearLayout clockSection = section(page, "Clock");
-        clock = dropdown(clockSection, "Time format", new String[]{
-                "Follow system", "12-hour", "24-hour"
-        }, ignored -> saveControls());
-        amPm = toggle(clockSection, "Show AM/PM", ignored -> saveControls());
-
-        LinearLayout shade = section(page, "Quick Settings and notifications");
-        panelCarrier = toggle(shade, "Show carrier name in panel", ignored -> saveControls());
-        panelWifi = toggle(shade, "Keep mobile signal icon in panel when connected to Wi-Fi",
-                ignored -> saveControls());
+        gapLabel = text("", 14, textColor, true);
+        add(clockSection, gapLabel, 4);
+        clockGap = slider(clockSection, "Gap between clock and notification icons",
+                BarSettings.MIN_CLOCK_GAP, BarSettings.MAX_CLOCK_GAP, 1, value -> {
+                    gapLabel.setText(gapText(value));
+                    save(connection.settings().withClockGap(value));
+                });
 
         LinearLayout recovery = section(page, "Recovery");
         button(recovery, "Reset settings to defaults", () -> {
@@ -149,9 +124,11 @@ public final class SettingsActivity extends Activity {
             render();
             Toast.makeText(this, "Default settings restored", Toast.LENGTH_SHORT).show();
         });
-        add(recovery, text("Turn off the custom status bar to restore Samsung’s layout. "
+        add(recovery, text("Turn off the iOS status bar to restore Samsung's icons. "
                 + "After installing, updating, or disabling the module in LSPosed Manager, restart System UI or reboot.",
                 14, secondaryColor, false), 5);
+        add(recovery, text("Signal and battery icons: Iconify by Mahmud0808 (iOS signal pack, iOS 15 battery), GPL-3.0.",
+                13, secondaryColor, false), 8);
         if (Build.VERSION.SDK_INT != 37 || !"SM-S931B".equals(Build.MODEL)) {
             add(recovery, text("System UI hooks target the Galaxy S25 SM-S931B running One UI 9 on Android 17.",
                     14, secondaryColor, false), 8);
@@ -163,49 +140,42 @@ public final class SettingsActivity extends Activity {
     protected void onStart() {
         super.onStart();
         connection.addListener(changed);
-        getContentResolver().registerContentObserver(Settings.System.getUriFor(Settings.System.TIME_12_24),
-                false, timeObserver);
         render();
     }
 
     @Override
     protected void onStop() {
-        getContentResolver().unregisterContentObserver(timeObserver);
         connection.removeListener(changed);
         super.onStop();
     }
 
-    private final ContentObserver timeObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
-        @Override public void onChange(boolean selfChange) { render(); }
-    };
-
-    private void saveControls() {
-        if (!applying && panelWifi != null) save(connection.settings().customCarrier());
+    private void save(BarSettings next) {
+        if (applying || next.equals(connection.settings())) return;
+        connection.save(next);
+        updatePreviews();
     }
 
-    private void save(String custom) {
-        if (panelWifi == null || applying) return;
-        connection.save(new BarSettings(enabled.isChecked(), custom,
-                BarSettings.BatteryPercent.values()[percent.getSelectedItemPosition()],
-                BarSettings.ClockFormat.values()[clock.getSelectedItemPosition()], amPm.isChecked(),
-                panelCarrier.isChecked(), panelWifi.isChecked()));
+    private static String scaleText(int value) {
+        return "4G / 5G size: " + value + "%" + (value == BarSettings.DEFAULT_NETWORK_SCALE ? " (default)" : "");
+    }
+
+    private static String gapText(int value) {
+        return "Clock to notifications gap: " + value + " dp"
+                + (value == BarSettings.DEFAULT_CLOCK_GAP ? " (default)" : "");
     }
 
     private void render() {
-        if (panelWifi == null) return;
+        if (clockGap == null) return;
         BarSettings current = connection.settings();
         applying = true;
         status.setText(connection.status());
         enabled.setChecked(current.enabled());
-        String carrierValue = current.customCarrier() == null ? "" : current.customCarrier();
-        if (!carrier.getText().toString().equals(carrierValue)) carrier.setText(carrierValue);
-        carrier.setHint(current.customCarrier() == null ? "Use device carrier" : "Carrier hidden");
         percent.setSelection(current.batteryPercent().ordinal());
-        clock.setSelection(current.clockFormat().ordinal());
-        amPm.setChecked(current.amPm());
-        amPm.setEnabled(!current.clockFormat().is24Hour(DateFormat.is24HourFormat(this)));
-        panelCarrier.setChecked(current.panelCarrier());
-        panelWifi.setChecked(current.panelCellularOnWifi());
+        networkType.setChecked(current.networkType());
+        networkScale.setProgress((current.networkScale() - BarSettings.MIN_NETWORK_SCALE) / 5);
+        networkLabel.setText(scaleText(current.networkScale()));
+        clockGap.setProgress(current.clockGap() - BarSettings.MIN_CLOCK_GAP);
+        gapLabel.setText(gapText(current.clockGap()));
         applying = false;
         updatePreviews();
     }
@@ -218,38 +188,47 @@ public final class SettingsActivity extends Activity {
             case 8 -> BarState.MobileService.EMERGENCY_ONLY;
             default -> BarState.MobileService.IN_SERVICE;
         };
-        BarState.Radio radio = new BarState.Radio("Jio", service, 3,
+        BarState.Radio radio = new BarState.Radio(service, 3,
                 scenario == 0 || scenario == 4 || scenario == 6 ? 2 : -1,
                 scenario == 4, scenario == 1 || scenario == 2, scenario == 2 ? "5G" : "4G");
         BarState.Battery battery = switch (previewBattery) {
-            case 1 -> new BarState.Battery(1, false, false);
+            case 1 -> new BarState.Battery(15, false, false);
             case 2 -> new BarState.Battery(39, true, false);
             case 3 -> new BarState.Battery(62, false, true);
             default -> new BarState.Battery(100, false, false);
         };
-        BarState snapshot = new BarState(radio, battery, LocalTime.of(12, 59), DateFormat.is24HourFormat(this));
+        BarState snapshot = new BarState(radio, battery);
         BarSettings current = connection.settings();
         home.setContent(current, snapshot);
         panel.setContent(current, snapshot);
-        home.setAlpha(current.enabled() ? 1f : .4f);
-        panel.setAlpha(current.enabled() ? 1f : .4f);
-        home.invalidate();
-        panel.invalidate();
     }
 
-    private void preview(LinearLayout parent, String name, boolean isPanel) {
+    private PreviewBar preview(LinearLayout parent, String name, boolean isPanel) {
         add(parent, text(name, 14, textColor, true), 10);
-        ClassicRow row = new ClassicRow(this, isPanel, true);
         int background = dark ? 0xffe9edff : 0xff212840;
-        row.setInk((left, right) -> dark ? 0xff182138 : 0xfff2f5ff);
-        row.setBackground(shape(background, 10));
-        row.setIcons(isPanel ? systemIcons : null, isPanel ? null : notifications);
-        row.setActive(true);
-        if (isPanel) panel = row;
-        else home = row;
+        PreviewBar bar = new PreviewBar(this, isPanel, dark ? 0xff182138 : 0xfff2f5ff);
+        bar.setBackground(shape(background, 10));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(40));
         params.topMargin = dp(5);
-        parent.addView(row, params);
+        parent.addView(bar, params);
+        return bar;
+    }
+
+    private SeekBar slider(LinearLayout parent, String description, int min, int max, int step,
+                           IntConsumer changed) {
+        SeekBar bar = new SeekBar(this);
+        bar.setMax((max - min) / step);
+        bar.setContentDescription(description);
+        bar.setMinimumHeight(dp(40));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) changed.accept(min + progress * step);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        add(parent, bar, 2);
+        return bar;
     }
 
     private LinearLayout section(LinearLayout page, String label) {
@@ -263,13 +242,13 @@ public final class SettingsActivity extends Activity {
         return card;
     }
 
-    private Switch toggle(LinearLayout parent, String label, IntConsumer selected) {
+    private Switch toggle(LinearLayout parent, String label, java.util.function.Consumer<Boolean> selected) {
         Switch control = new Switch(this);
         control.setText(label);
         control.setTextColor(textColor);
         control.setTextSize(15);
         control.setMinHeight(dp(48));
-        control.setOnCheckedChangeListener((view, checked) -> selected.accept(checked ? 1 : 0));
+        control.setOnCheckedChangeListener((view, checked) -> selected.accept(checked));
         add(parent, control, 3);
         return control;
     }

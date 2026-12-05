@@ -1,10 +1,13 @@
 # Classic Status Bar
 
-A standalone LSPosed module for the Galaxy S25 **SM-S931B** running Samsung One UI 9.0 on Android 17. It uses compact Touch ID-era iPhone icon proportions with a Galaxy-specific layout. The configuration app appears in the launcher.
+A standalone LSPosed module for the Galaxy S25 **SM-S931B** running Samsung One UI 9.0 on Android 17. It keeps Samsung's status bar layout and swaps the connectivity and battery icons for iOS-style ones taken from [Iconify](https://github.com/Mahmud0808/Iconify). The configuration app appears in the launcher.
 
-![Main and shade status bar layout preview](docs/layout-preview.svg)
+| Bar | Left | Right |
+| --- | --- | --- |
+| Status bar (home screen and apps) | Samsung's clock, then its notification icons after an adjustable gap (6 dp by default) | One UI's system icons where One UI puts them, then the mobile signal (hidden while Wi-Fi is connected), 4G / 5G on mobile data, Wi-Fi, battery percentage and a horizontal battery with its terminal on the right |
+| Quick Settings and notification shade header | Empty | One UI's system icons, then mobile signal and Wi-Fi side by side (always both), battery percentage and battery |
 
-The main bar shows the carrier and connectivity on the left, up to three eligible notification icons plus an overflow dot just to the right of the camera, and battery percentage, horizontal battery and clock on the right. Quick Settings and the notification shade share a header with active native system icons around the camera. Samsung's larger shade clock and date retain their own layout.
+Samsung's larger shade clock and date, the lock screen and always-on display are not changed.
 
 ## Install
 
@@ -18,30 +21,27 @@ The module requires modern API 102 and framework Remote Preferences. The saved t
 
 | Setting | Effect |
 | --- | --- |
-| Enable custom status bar | Turns on both custom rows or restores Samsung's rows live. |
-| Custom carrier name | The default follows the device carrier. Empty custom text hides the label. The panel uses the same value and has its own visibility toggle. |
-| Battery percentage | **Show only in Quick Settings** also applies to the notification shade. **Show everywhere** and **Hide everywhere** apply to both rows. The horizontal battery icon remains visible in every mode. |
-| Time format | **Follow system**, **12-hour**, or **24-hour**. |
-| Show AM/PM | Adds uppercase AM or PM in 12-hour mode and stores the preference while 24-hour mode is active. |
-| Show carrier name in panel | Controls the shade label independently of the main bar. |
-| Keep mobile signal icon in panel when connected to Wi-Fi | Shows cellular reception before Wi-Fi in the shade. Whenever Wi-Fi is connected, the main bar shows only Wi-Fi connectivity and both bars omit the mobile data label. |
+| Enable iOS status bar | Applies or removes the iOS icons live. |
+| Battery percentage | **Show only in Quick Settings**, **Show everywhere** or **Hide everywhere**. The battery icon is always shown. |
+| Show 4G / 5G on mobile data | Shows the network type after the signal bars when Wi-Fi is off and mobile data is on. |
+| 4G / 5G size | 50% to 150%, 100% by default. |
+| Gap between clock and notification icons | 0 to 16 dp, 6 dp by default. |
 
-Both previews share the module's glyphs, text measurement, clock formatting and overflow rules. Their connection, battery and notification controls simulate display states. With cellular only, the status bar displays the current 4G, 5G or other data label while mobile data is enabled. Charging uses green with a bolt and takes precedence over power saving yellow, which in turn takes precedence over the red fill below 20%.
+Both previews use the same icon view that runs in System UI. Charging (green) takes precedence over power saving (yellow), which takes precedence over red at 20% or less.
 
-The app keeps pending edits in private storage and syncs over LSPosed Remote Preferences. If the framework's preferences are unavailable before the first unlock, Android uses the Samsung layout until they become available. The launcher app works offline without an account.
+The app keeps pending edits in private storage and syncs over LSPosed Remote Preferences. The launcher app works offline without an account.
 
 ## Recovery and compatibility
 
-Turn off **Enable custom status bar** in the launcher app to restore Samsung's rows. If the launcher app or framework service is unavailable, disable **Classic Status Bar** in LSPosed Manager and reboot. LSPosed activation, module updates and removal require a fresh SystemUI process.
+Turn off **Enable iOS status bar** to restore Samsung's icons. If the app or framework service is unavailable, disable **Classic Status Bar** in LSPosed Manager and reboot. LSPosed activation, module updates and removal require a fresh System UI process.
 
-The module uses the native layout in landscape, during ordinary keyguard and always-on display, and wherever the verified Samsung views or a usable central cutout are missing. If a native privacy or ongoing activity chip needs space, the row reserves room for it or yields to Samsung's layout. Fewer than three icons may fit at exceptional widths or font scales.
+How it works: the module asks Samsung's `StatusIconContainer` to ignore the `wifi` and `mobile` slots (the same mechanism One UI uses for privacy icons), adds one icon view before the battery, and sets Samsung's Compose battery to `GONE`. Everything else, including VoLTE, airplane mode, alarms, NFC and privacy indicators, stays native.
 
 | Module | Compatibility |
 | --- | --- |
-| OneUIX | Smart Connectivity edits Samsung mobile slot presentation. Classic Status Bar reads subscriber state separately. Turn off only OneUIX Smart Connectivity if the two modules visibly compete in a Samsung view. |
-| LiveIsland | LiveIsland has its own camera-relative geometry. An active expanded island can overlap the custom notifications because there is no shared layout boundary. This state needs testing on the device. |
-| ShadeSwitch | Classic Status Bar binds the shade header and leaves panel animation methods alone. First pull-down smoothness needs physical-device testing. |
-| Other SystemUI mods | Features that independently replace, move or hide the same views can conflict. Disable the specific overlapping feature when diagnosing duplicates or missing icons. |
+| OneUIX Smart Connectivity | Does the same job for the home bar. Turn it off so the two modules do not both act on the mobile icon. |
+| Iconify | Iconify's own signal or battery overlays are hidden behind this module's icons while it is enabled. |
+| LiveIsland, ShadeSwitch | The module does not touch the cutout area or panel animations. Needs testing on the device. |
 
 [Verified Samsung symbols, icon sources and device test checklist](docs/implementation.md)
 
@@ -64,4 +64,6 @@ To sign both CI APKs with a permanent update key, configure the four Actions sec
 
 The stable application ID is `dev.cybr47.iossb`. A default CI debug signature belongs to its runner and is intended for preview installs. To preserve app data across updates, install and continue updating an APK signed with the same permanent key. Local debug builds retain their signature when they reuse the same local debug keystore.
 
-[Third-party notices](NOTICE.md)
+## License
+
+The module includes icon geometry from Iconify, which is GPL-3.0, so this project is distributed under the [GNU General Public License v3.0](LICENSE). [Third-party notices](NOTICE.md)

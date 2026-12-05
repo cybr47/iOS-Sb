@@ -3,6 +3,7 @@
 - The [libxposed API](https://github.com/libxposed/api) and [libxposed Service](https://github.com/libxposed/service) use Apache License 2.0. The API is used at compile time. The service and its interface are app dependencies.
 - The [Gradle Wrapper](https://github.com/gradle/gradle) uses Apache License 2.0. The wrapper scripts retain upstream notices and the wrapper JAR matches Gradle's published checksum.
 - [JUnit 4](https://github.com/junit-team/junit4) is used for build-time unit tests.
-- Apple, iPhone and iOS are trademarks of Apple Inc. The glyph paths in this project are independently drawn.
+- [Iconify](https://github.com/Mahmud0808/Iconify), Copyright (C) Mahmud0808 and contributors, GPL-3.0. The mobile signal reproduces the geometry of Iconify's "iOS" signal icon pack (`assets/CompileOnDemand/com.android.systemui/SGIC18`). The battery reproduces the perimeter, fill mask and bolt paths and the colours of Iconify's `LandscapeBatteryiOS15` (`battery_configs.xml`). Because of this, Classic Status Bar is licensed under GPL-3.0; see [LICENSE](LICENSE).
+- Apple, iPhone and iOS are trademarks of Apple Inc. The Wi-Fi glyph is the module's own drawing; Iconify has no iOS Wi-Fi pack.
 
 [Apache License 2.0 text for the listed dependencies](licenses/Apache-2.0.txt)

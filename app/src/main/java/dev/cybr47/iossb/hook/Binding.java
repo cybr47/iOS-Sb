@@ -1,0 +1,213 @@
+package dev.cybr47.iossb.hook;
+
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.widget.LinearLayout;
+
+import dev.cybr47.iossb.core.IosCluster;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.Map;
+
+/**
+ * Shared work for the home bar and the Quick Settings header. Both keep Samsung's own layout:
+ * the module only
+ * <ul>
+ * <li>asks Samsung's StatusIconContainer to ignore the "wifi" and "mobile" slots (the same
+ * mechanism One UI uses for privacy icons), so every other system icon stays where One UI
+ * puts it;</li>
+ * <li>inserts one {@link IosCluster} right after that container, before the battery;</li>
+ * <li>sets Samsung's Compose battery GONE so the iOS battery replaces it without leaving a gap.</li>
+ * </ul>
+ * Everything is undone when the module is switched off or the view is detached.
+ */
+abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
+    static final String COMPOSE_VIEW = "androidx.compose.ui.platform.ComposeView";
+
+    final SystemUiRuntime runtime;
+    final ViewGroup root;
+    final LinearLayout host;
+    final ViewGroup statusIcons;
+    final IosCluster cluster;
+    private final Method addIgnored, removeIgnored;
+    private final String[] slots;
+    private final Map<View, Integer> hiddenBatteries = new IdentityHashMap<>();
+    private final ArrayList<Faded> faded = new ArrayList<>();
+    private ViewTreeObserver observer;
+    private boolean active, failed;
+
+    Binding(SystemUiRuntime runtime, ViewGroup root, LinearLayout host, ViewGroup statusIcons, boolean panel)
+            throws ReflectiveOperationException {
+        this.runtime = runtime;
+        this.root = root;
+        this.host = host;
+        this.statusIcons = statusIcons;
+        if (statusIcons.getParent() != host) throw new IllegalStateException("statusIcons moved");
+        addIgnored = runtime.symbols.method(SamsungSymbols.STATUS_ICONS, "addIgnoredSlot", String.class);
+        removeIgnored = runtime.symbols.method(SamsungSymbols.STATUS_ICONS, "removeIgnoredSlot", String.class);
+        slots = new String[] {slot(root, "status_bar_wifi", "wifi"), slot(root, "status_bar_mobile", "mobile")};
+        cluster = new IosCluster(root.getContext(), panel);
+        cluster.setId(View.generateViewId());
+        cluster.setVisibility(View.GONE);
+    }
+
+    private static String slot(View view, String name, String fallback) {
+        int id = view.getResources().getIdentifier(name, "string", "android");
+        return id == 0 ? fallback : view.getResources().getString(id);
+    }
+
+    /** Views made transparent while active, restored afterwards. */
+    final void fade(View view) {
+        if (view != null) faded.add(new Faded(view));
+    }
+
+    void attach() throws ReflectiveOperationException {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        params.gravity = android.view.Gravity.CENTER_VERTICAL;
+        host.addView(cluster, host.indexOfChild(statusIcons) + 1, params);
+        root.addOnAttachStateChangeListener(this);
+        observer = root.getViewTreeObserver();
+        observer.addOnPreDrawListener(this);
+    }
+
+    /** Applies settings and state; called on every change. */
+    final void update() {
+        if (failed) return;
+        try {
+            boolean wanted = runtime.enabled() && runtime.state() != null;
+            if (wanted && !active) activate();
+            else if (!wanted && active) deactivate();
+            if (active) {
+                cluster.setContent(runtime.settings(), runtime.state());
+                cluster.setTypeface(runtime.typeface());
+                onUpdate();
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            fail(error);
+        }
+    }
+
+    private void activate() throws ReflectiveOperationException {
+        active = true;
+        for (String slot : slots) addIgnored.invoke(statusIcons, slot);
+        statusIcons.requestLayout();
+        cluster.setVisibility(View.VISIBLE);
+        for (Faded item : faded) item.hide();
+        hideBatteries();
+        onActivate();
+    }
+
+    private void deactivate() throws ReflectiveOperationException {
+        active = false;
+        try {
+            for (String slot : slots) removeIgnored.invoke(statusIcons, slot);
+            statusIcons.requestLayout();
+        } finally {
+            cluster.setVisibility(View.GONE);
+            for (Faded item : faded) item.restore();
+            hiddenBatteries.forEach((view, visibility) -> {
+                if (view.getVisibility() == View.GONE) view.setVisibility(visibility);
+            });
+            hiddenBatteries.clear();
+            onDeactivate();
+        }
+    }
+
+    /**
+     * Samsung adds its Compose battery at runtime and may rebuild it, so this is re-checked
+     * before each frame. Returns true when something had to be hidden.
+     */
+    private boolean hideBatteries() {
+        boolean changed = false;
+        for (int i = 0; i < host.getChildCount(); i++) {
+            View child = host.getChildAt(i);
+            if (child == cluster || child == statusIcons || !isBattery(child)) continue;
+            if (child.getVisibility() != View.GONE) {
+                hiddenBatteries.putIfAbsent(child, child.getVisibility());
+                child.setVisibility(View.GONE);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    boolean isBattery(View child) {
+        String name = child.getClass().getName();
+        return name.equals(COMPOSE_VIEW) || name.endsWith(".BatteryMeterView");
+    }
+
+    @Override
+    public final boolean onPreDraw() {
+        if (!active || failed) return true;
+        try {
+            boolean changed = hideBatteries();
+            changed |= onFrame();
+            // Skip a frame that would still show Samsung's battery; the next pass lays it out.
+            return !changed;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            fail(error);
+            return true;
+        }
+    }
+
+    final void fail(Throwable error) {
+        if (failed) return;
+        failed = true;
+        try {
+            if (active) deactivate();
+        } catch (ReflectiveOperationException | RuntimeException error2) {
+            error.addSuppressed(error2);
+        } finally {
+            runtime.problem("Restored Samsung's status icons after an error", error);
+        }
+    }
+
+    void close() throws ReflectiveOperationException {
+        try {
+            if (active) deactivate();
+        } finally {
+            if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(this);
+            root.removeOnAttachStateChangeListener(this);
+            if (cluster.getParent() == host) host.removeView(cluster);
+        }
+    }
+
+    @Override public final void onViewAttachedToWindow(View view) {}
+
+    @Override
+    public final void onViewDetachedFromWindow(View view) {
+        runtime.detach(this);
+    }
+
+    void onActivate() throws ReflectiveOperationException {}
+    void onDeactivate() throws ReflectiveOperationException {}
+    void onUpdate() throws ReflectiveOperationException {}
+    boolean onFrame() throws ReflectiveOperationException { return false; }
+
+    private static final class Faded {
+        final View view;
+        float alpha;
+        boolean hidden;
+
+        Faded(View view) {
+            this.view = view;
+        }
+
+        void hide() {
+            if (hidden) return;
+            alpha = view.getTransitionAlpha();
+            view.setTransitionAlpha(0f);
+            hidden = true;
+        }
+
+        void restore() {
+            if (!hidden) return;
+            view.setTransitionAlpha(alpha);
+            hidden = false;
+        }
+    }
+}
