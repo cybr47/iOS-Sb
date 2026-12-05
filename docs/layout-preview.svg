@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 154" role="img"
+     aria-labelledby="title description">
+  <title id="title">Classic Status Bar layout previews</title>
+  <desc id="description">The main row shows Jio and Wi-Fi, a centered camera, three notifications
+    and an overflow dot, then percentage, battery and clock. The shade row shows Jio, cellular
+    and Wi-Fi, native status icons around the camera, and percentage with battery.</desc>
+  <defs>
+    <g id="wifi" fill="currentColor">
+      <path d="M.15 3.1C4.25-.95 11.17-.95 15.28 3.1Q15.57 3.42 15.24 3.77L14.17 4.85Q13.91 5.12 13.55 4.82C10.46 1.88 4.99 1.88 1.88 4.82Q1.55 5.13 1.25 4.81L.16 3.73Q-.15 3.4 .15 3.1Z"
+            opacity=".27"/>
+      <path d="M2.99 5.92C5.45 3.71 9.99 3.71 12.44 5.92Q12.71 6.18 12.44 6.47L11.27 7.64Q11.01 7.89 10.7 7.63C9.16 6.41 6.28 6.41 4.73 7.63Q4.43 7.89 4.16 7.64L2.99 6.47Q2.72 6.18 2.99 5.92ZM5.85 8.78Q7.72 7.2 9.59 8.78Q9.9 9.04 9.58 9.35L8.02 10.96Q7.71 11.26 7.42 10.96L5.86 9.35Q5.53 9.04 5.85 8.78Z"/>
+    </g>
+    <g id="cell" fill="currentColor">
+      <rect y="6.5" width="3.5" height="4.3" rx=".87"/>
+      <rect x="4.55" y="4.6" width="3.5" height="6.2" rx=".87"/>
+      <rect x="9.1" y="2.3" width="3.5" height="8.5" rx=".87"/>
+      <rect x="13.65" y=".1" width="3.5" height="10.7" rx=".87" opacity=".27"/>
+    </g>
+    <g id="battery">
+      <rect x=".5" y=".65" width="21.7" height="10.4" rx="2.45" fill="none"
+            stroke="currentColor" stroke-width=".93" opacity=".38"/>
+      <rect x="23.25" y="3.85" width="1.25" height="4" rx=".64" fill="currentColor" opacity=".38"/>
+      <rect x="2.08" y="2.25" width="18.55" height="7.2" rx="1.25" fill="currentColor"/>
+    </g>
+    <g id="camera">
+      <circle r="4.3" fill="#78839a"/>
+      <circle r="3.4" fill="#101423"/>
+    </g>
+    <g id="mail">
+      <rect x="2" y="3.5" width="12" height="9" rx="1.6"/>
+      <path d="m3 5 5 4 5-4"/>
+    </g>
+    <path id="chat" d="M2.2 3.8h11.6v6.7H7.3l-3.2 2.8v-2.8H2.2z"/>
+    <g id="timer">
+      <circle cx="8" cy="8" r="5.5"/>
+      <path d="M8 4.7V8l2.7 1.6"/>
+    </g>
+    <path id="bluetooth" d="m4 4 8 8-4 2V2l4 2-8 8"/>
+    <g id="dnd">
+      <circle cx="8" cy="8" r="5.6"/>
+      <path d="M5.5 8h5"/>
+    </g>
+    <g id="alarm">
+      <circle cx="8" cy="8" r="4.4"/>
+      <path d="m3 4 2-1.5m6 0L13 4M8 5.5V8l2 1"/>
+    </g>
+    <g id="vpn">
+      <circle cx="6" cy="6" r="3"/>
+      <path d="m8.2 8.3 4.8 4.7m-2-2 1.8-1.5"/>
+    </g>
+  </defs>
+  <rect x="1" y="1" width="418" height="152" rx="16" fill="#f1f3fa" stroke="#dce2f2"/>
+  <g fill="#25314d" font-family="system-ui,sans-serif" font-size="12" font-weight="600">
+    <text x="16" y="23">Main status bar</text>
+    <text x="16" y="91">Quick Settings and notifications</text>
+  </g>
+  <rect x="16" y="32" width="388" height="34" rx="9" fill="#212840"/>
+  <rect x="16" y="100" width="388" height="34" rx="9" fill="#212840"/>
+  <g fill="#f2f5ff" color="#f2f5ff" font-family="system-ui,sans-serif" dominant-baseline="central">
+    <text x="24" y="49" font-size="12" font-weight="500">Jio</text>
+    <use href="#wifi" transform="translate(45 44) scale(.93)"/>
+    <use href="#camera" x="210" y="49"/>
+    <g fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#mail" transform="translate(221 42.5) scale(.81)"/>
+      <use href="#chat" transform="translate(237 42.5) scale(.81)"/>
+      <use href="#timer" transform="translate(253 42.5) scale(.81)"/>
+    </g>
+    <circle cx="270" cy="49" r="1.25"/>
+    <text x="290" y="49" font-size="10.5">100%</text>
+    <use href="#battery" transform="translate(323 43.5) scale(.93)"/>
+    <text x="350" y="49" font-size="12.5" font-weight="600">12:59<tspan dx="2" font-size="9">PM</tspan></text>
+    <text x="24" y="117" font-size="12" font-weight="500">Jio</text>
+    <use href="#cell" transform="translate(44 112) scale(.93)"/>
+    <use href="#wifi" transform="translate(63 112) scale(.93)"/>
+    <use href="#camera" x="210" y="117"/>
+    <g fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+      <use href="#bluetooth" transform="translate(169 110.5) scale(.81)"/>
+      <use href="#dnd" transform="translate(185 110.5) scale(.81)"/>
+      <use href="#alarm" transform="translate(222 110.5) scale(.81)"/>
+      <use href="#vpn" transform="translate(238 110.5) scale(.81)"/>
+    </g>
+    <text x="344" y="117" font-size="10.5">100%</text>
+    <use href="#battery" transform="translate(375 111.5) scale(.93)"/>
+  </g>
+</svg>

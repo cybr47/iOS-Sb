@@ -4,13 +4,17 @@ plugins {
 
 android {
     namespace = "dev.cybr47.iossb"
-    compileSdk = 36
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 0
+        }
+    }
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "dev.cybr47.iossb"
         minSdk = 33
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
     }

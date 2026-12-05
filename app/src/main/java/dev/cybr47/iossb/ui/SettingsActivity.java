@@ -135,6 +135,7 @@ public final class SettingsActivity extends Activity {
             }
         });
         button(general, "Use device carrier", () -> save(null));
+        button(general, "Hide carrier name", () -> save(""));
         percent = dropdown(general, "Battery percentage", new String[]{
                 "Show only in Quick Settings", "Show everywhere", "Hide everywhere"
         }, ignored -> saveControls());
