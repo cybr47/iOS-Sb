@@ -2,7 +2,8 @@
 <resources>
     <string name="app_name">Classic Status Bar</string>
     <string name="module_description">Classic status icons and a cutout-aware layout for Samsung One UI 9.</string>
-    <style name="SettingsTheme" parent="android:style/Theme.DeviceDefault.DayNight.NoActionBar">
+    <style name="SettingsTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#344C9E</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">?android:attr/colorBackground</item>
     </style>
