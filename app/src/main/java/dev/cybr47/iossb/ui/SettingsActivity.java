@@ -252,8 +252,8 @@ public final class SettingsActivity extends Activity {
         }));
         page.caption("Pick an icon, then set its size (50% to 150%), its height (up to 16 dp up or down "
                 + "from the centre) and the gap to its left (0 to 16 dp). Both bars and the previews use "
-                + "the same values. Airplane mode's gap is the space after One UI's own system icons. "
-                + "With the battery percentage hidden, the percentage gap separates the battery from Wi-Fi.");
+                + "the same values. When the icon is the first of the iOS group, its gap moves the whole group "
+                + "towards or away from One UI's own system icons (such as NFC) by the same amount.");
 
         LinearLayout clockSection = page.section("Clock");
         LinearLayout gapBlock = ui.block("Gap between clock and notification icons");

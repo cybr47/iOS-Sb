@@ -93,6 +93,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
             if (active) {
                 cluster.setContent(runtime.settings(), runtime.state());
                 cluster.setTypeface(runtime.typeface());
+                applyLeading();
                 unclip(runtime.settings().maxOffset() > 0);
                 onUpdate();
             }
@@ -144,6 +145,19 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
             }
         }
         return changed;
+    }
+
+    /**
+     * Space between One UI's system icons and the iOS group, from the first icon's gap slider.
+     * A start margin, so a negative value pulls the group closer than stock.
+     */
+    private void applyLeading() {
+        if (!(cluster.getLayoutParams() instanceof ViewGroup.MarginLayoutParams params)) return;
+        int shift = cluster.leadingShift();
+        if (params.getMarginStart() == shift && params.leftMargin == shift) return;
+        params.setMarginStart(shift);
+        params.leftMargin = shift;
+        cluster.setLayoutParams(params);
     }
 
     /**

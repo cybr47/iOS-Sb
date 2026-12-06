@@ -33,6 +33,7 @@ public final class IosCluster extends View {
     private boolean airplane, cellular, wifi;
     private String network = "", percent = "";
     private float baseIcon, baseWifi, baseText;
+    private int leading;
     private float signalH, airplaneH, wifiH, batteryH, percentSize, networkSize, contentWidth;
 
     public IosCluster(Context context, boolean panel) {
@@ -135,51 +136,78 @@ public final class IosCluster extends View {
 
     /**
      * Lays the icons out left to right, drawing them when {@code canvas} is set, and returns the
-     * width. Each icon keeps its own gap ("Resize status icons"); a gap is space to the icon's
-     * left from the previous icon of the group. Airplane mode, always first, is spaced from One
-     * UI's system icons. With the percentage hidden, its gap still separates the battery from
-     * the connectivity icons, as the module has always drawn it.
+     * width. Each icon has its own gap ("Resize status icons"), the space to its left:
+     * <ul>
+     * <li>after another icon of the group, the gap itself;</li>
+     * <li>as the first icon of the group, the space after One UI's own system icons, which the
+     * gap changes by its difference from the default (see {@link #leadingShift()}). Without
+     * this, mobile signal and Wi-Fi, usually first, would ignore their sliders;</li>
+     * <li>for the battery with the percentage hidden, the percentage gap plus the battery
+     * gap's difference from its default.</li>
+     * </ul>
+     * With every gap at its default this is exactly the spacing earlier versions drew.
      */
     private float layout(Canvas canvas, BarState.Radio radio) {
         if (radio == null) radio = state.radio();
         float x = getPaddingLeft(), start = x;
-        boolean any = false;
+        BarSettings.StatusIcon first = null;
         if (airplane) {
-            x += gap(BarSettings.StatusIcon.AIRPLANE);
+            first = BarSettings.StatusIcon.AIRPLANE;
             if (canvas != null) glyphs.airplane(canvas, x, y(BarSettings.StatusIcon.AIRPLANE), airplaneH, tint);
             x += IosGlyphs.airplaneWidth(airplaneH);
-            any = true;
         }
         if (cellular) {
-            if (any) x += gap(BarSettings.StatusIcon.SIGNAL);
+            if (first != null) x += gap(BarSettings.StatusIcon.SIGNAL);
+            else first = BarSettings.StatusIcon.SIGNAL;
             if (canvas != null) {
                 glyphs.signal(canvas, x, y(BarSettings.StatusIcon.SIGNAL), signalH, tint, radio.displayedCellBars());
             }
             x += IosGlyphs.signalWidth(signalH);
-            any = true;
         }
         if (!network.isEmpty()) {
-            if (any) x += gap(BarSettings.StatusIcon.NETWORK);
+            if (first != null) x += gap(BarSettings.StatusIcon.NETWORK);
+            else first = BarSettings.StatusIcon.NETWORK;
             x = label(canvas, network, x, y(BarSettings.StatusIcon.NETWORK), networkSize, semibold);
-            any = true;
         }
         if (wifi) {
-            if (any) x += gap(BarSettings.StatusIcon.WIFI);
+            if (first != null) x += gap(BarSettings.StatusIcon.WIFI);
+            else first = BarSettings.StatusIcon.WIFI;
             if (canvas != null) {
                 glyphs.wifi(canvas, x, y(BarSettings.StatusIcon.WIFI), wifiH, tint, radio.wifiBars(),
                         radio.wifiWarning());
             }
             x += IosGlyphs.wifiWidth(wifiH) + (radio.wifiWarning() ? IosGlyphs.wifiWarningWidth(wifiH) : 0);
-            any = true;
         }
-        if (any) x += gap(BarSettings.StatusIcon.PERCENT);
         if (!percent.isEmpty()) {
+            if (first != null) x += gap(BarSettings.StatusIcon.PERCENT);
+            else first = BarSettings.StatusIcon.PERCENT;
             x = label(canvas, percent, x, y(BarSettings.StatusIcon.PERCENT), percentSize, regular)
                     + gap(BarSettings.StatusIcon.BATTERY);
+        } else if (first != null) {
+            // The percentage's slot is empty; its gap still separates the battery, and the
+            // battery's own slider adjusts it from there.
+            x += Math.max(0f, gap(BarSettings.StatusIcon.PERCENT) + change(BarSettings.StatusIcon.BATTERY));
+        } else {
+            first = BarSettings.StatusIcon.BATTERY;
         }
         if (canvas != null) glyphs.battery(canvas, x, y(BarSettings.StatusIcon.BATTERY), batteryH, tint, state.battery());
         x += IosGlyphs.batteryWidth(batteryH);
+        leading = Math.round(change(first));
         return x - start;
+    }
+
+    /**
+     * Extra space, in px, between One UI's system icons and the first icon of the group: how
+     * far that icon's gap is from its default. Negative values pull the group closer than stock.
+     * The bars apply it as the cluster's start margin.
+     */
+    public int leadingShift() {
+        return leading;
+    }
+
+    /** How far an icon's gap is from its default, in px. */
+    private float change(BarSettings.StatusIcon icon) {
+        return dp(settings.gap(icon) - icon.defaultGap);
     }
 
     private float gap(BarSettings.StatusIcon icon) {
