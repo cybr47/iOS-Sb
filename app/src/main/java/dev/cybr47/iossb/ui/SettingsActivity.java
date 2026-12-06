@@ -13,6 +13,7 @@ import android.view.WindowInsets;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -33,7 +34,13 @@ public final class SettingsActivity extends Activity {
     private Spinner percent;
     private SeekBar iconScale, clockGap;
     private TextView status, iconLabel, gapLabel;
-    private ScrollView scroll;
+    private ScrollView scroll, notificationScroll;
+    private TabBar tabBar;
+    private NotificationPreview notificationPreview;
+    private SeekBar roundness;
+    private Switch continuous;
+    private TextView roundnessLabel;
+    private int tab = TabBar.STATUS_BAR;
     private BarSettings.StatusIcon selectedIcon = BarSettings.StatusIcon.SIGNAL;
     private boolean iconMenuReady;
     private boolean applying;
@@ -54,19 +61,37 @@ public final class SettingsActivity extends Activity {
         secondaryColor = dark ? 0xffb2bdd8 : 0xff505e80;
         accentColor = dark ? 0xffb5c5ff : 0xff344c9e;
 
-        scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(pageColor);
-        scroll.setClipToPadding(false);
-        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
-            var safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-            return insets;
-        });
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(pageColor);
+        scroll = pageScroll();
         LinearLayout page = column();
         page.setPadding(dp(16), dp(18), dp(16), dp(22));
         scroll.addView(page);
-        setContentView(scroll);
+        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        notificationScroll = pageScroll();
+        LinearLayout notifications = column();
+        notifications.setPadding(dp(16), dp(18), dp(16), dp(22));
+        notificationScroll.addView(notifications);
+        root.addView(notificationScroll, new FrameLayout.LayoutParams(-1, -1));
+
+        tabBar = new TabBar(this, dark ? 0xf2262a36 : 0xf7ffffff, accentColor, secondaryColor, this::showTab);
+        FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(-2, -2,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        root.addView(tabBar, barParams);
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            var safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            // Leave room for the floating bar below the last setting.
+            for (ScrollView each : new ScrollView[] {scroll, notificationScroll}) {
+                each.setPadding(safe.left, safe.top, safe.right, safe.bottom + dp(84));
+            }
+            barParams.bottomMargin = safe.bottom + dp(14);
+            tabBar.setLayoutParams(barParams);
+            return insets;
+        });
+        setContentView(root);
+        buildNotificationsPage(notifications);
+        if (savedInstanceState != null) tab = savedInstanceState.getInt("tab", TabBar.STATUS_BAR);
+        showTab(tab);
 
         TextView title = text("Classic Status Bar", 28, textColor, true);
         title.setAccessibilityHeading(true);
@@ -187,6 +212,65 @@ public final class SettingsActivity extends Activity {
         super.onStop();
     }
 
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt("tab", tab);
+    }
+
+    private ScrollView pageScroll() {
+        ScrollView view = new ScrollView(this);
+        view.setFillViewport(true);
+        view.setClipToPadding(false);
+        return view;
+    }
+
+    private void showTab(int index) {
+        tab = index;
+        tabBar.select(index);
+        scroll.setVisibility(index == TabBar.STATUS_BAR ? View.VISIBLE : View.GONE);
+        notificationScroll.setVisibility(index == TabBar.NOTIFICATIONS ? View.VISIBLE : View.GONE);
+    }
+
+    private void buildNotificationsPage(LinearLayout page) {
+        TextView title = text("Notifications", 28, textColor, true);
+        title.setAccessibilityHeading(true);
+        page.addView(title);
+        add(page, text("Styling for notification cards in the shade, on the lock screen and in pop-ups. "
+                + "These options work even when the iOS status bar is turned off.", 13, secondaryColor, false), 6);
+
+        LinearLayout shape = section(page, "Notification shape");
+        notificationPreview = new NotificationPreview(this, dark);
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(-1, dp(228));
+        previewParams.topMargin = dp(10);
+        shape.addView(notificationPreview, previewParams);
+
+        add(shape, text("Change notification roundness", 15, textColor, true), 16);
+        roundnessLabel = text("", 14, secondaryColor, false);
+        add(shape, roundnessLabel, 2);
+        roundness = slider(shape, "Change notification roundness", 0, 100, 1, value -> {
+            roundnessLabel.setText(roundnessText(value));
+            save(connection.settings().withNotificationRoundness(value));
+        });
+        continuous = toggle(shape, "iOS continuous corners", checked ->
+                save(connection.settings().withContinuousCorners(checked)));
+        add(shape, text("Eases each corner into the straight edges, like iOS, so there is no visible "
+                + "seam where the curve meets the flat side.", 13, secondaryColor, false), 2);
+        button(shape, "Reset notification shape", () -> {
+            save(connection.settings().withNotificationRoundness(BarSettings.DEFAULT_ROUNDNESS)
+                    .withContinuousCorners(true));
+            render();
+        });
+        add(shape, text("Cards already on screen update the next time they move or the shade reopens.",
+                13, secondaryColor, false), 8);
+    }
+
+    private static String roundnessText(int value) {
+        float dp = NotificationPreview.ONE_UI_MAX_RADIUS_DP * value / 100f;
+        return value + "% · " + Math.round(dp) + " dp corner radius"
+                + (value == BarSettings.DEFAULT_ROUNDNESS ? " (One UI maximum)" : "");
+    }
+
     private void save(BarSettings next) {
         if (applying || next.equals(connection.settings())) return;
         connection.save(next);
@@ -221,6 +305,9 @@ public final class SettingsActivity extends Activity {
         percent.setSelection(current.batteryPercent().ordinal());
         networkType.setChecked(current.networkType());
         showIconScale();
+        roundness.setProgress(current.notificationRoundness());
+        roundnessLabel.setText(roundnessText(current.notificationRoundness()));
+        continuous.setChecked(current.continuousCorners());
         clockGap.setProgress(current.clockGap() - BarSettings.MIN_CLOCK_GAP);
         gapLabel.setText(gapText(current.clockGap()));
         applying = false;
@@ -247,6 +334,7 @@ public final class SettingsActivity extends Activity {
         BarState snapshot = new BarState(radio, battery);
         BarSettings current = connection.settings();
         home.setContent(current, snapshot);
+        if (notificationPreview != null) notificationPreview.setSettings(current);
         panel.setContent(current, snapshot);
     }
 

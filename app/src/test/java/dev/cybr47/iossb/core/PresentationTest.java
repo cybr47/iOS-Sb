@@ -21,6 +21,7 @@ public class PresentationTest {
         assertEquals(16, BarSettings.DEFAULT.withClockGap(99).clockGap());
         assertEquals(BarSettings.DEFAULT, BarSettings.decode("garbage"));
         assertEquals(BarSettings.DEFAULT, BarSettings.decode("4\n1\nNOPE\n1\n6"));
+        assertEquals(BarSettings.DEFAULT, BarSettings.decode("5\n1\nEVERYWHERE\n1\n6\nbad\n1"));
         assertEquals(BarSettings.DEFAULT, BarSettings.decode(null));
         // A version 4 value from a build with fewer icons fills the rest with 100%.
         assertEquals(100, BarSettings.decode("4\n1\nEVERYWHERE\n1\n6\n80").scale(BarSettings.StatusIcon.NETWORK));
@@ -39,6 +40,28 @@ public class PresentationTest {
         assertEquals(100, v3.scale(BarSettings.StatusIcon.SIGNAL));
         assertEquals(8, v3.clockGap());
         assertFalse(v3.networkType());
+    }
+
+    @Test
+    public void notificationShapeRoundTripsAndMigrates() {
+        BarSettings value = BarSettings.DEFAULT.withNotificationRoundness(40).withContinuousCorners(false)
+                .withScale(BarSettings.StatusIcon.WIFI, 120);
+        BarSettings decoded = BarSettings.decode(value.encode());
+        assertEquals(value, decoded);
+        assertEquals(40, decoded.notificationRoundness());
+        assertFalse(decoded.continuousCorners());
+        assertTrue(decoded.customCorners());
+        assertEquals(0, BarSettings.DEFAULT.withNotificationRoundness(-5).notificationRoundness());
+        assertEquals(100, BarSettings.DEFAULT.withNotificationRoundness(250).notificationRoundness());
+        // Not tied to the status bar switch.
+        assertTrue(BarSettings.DEFAULT.withEnabled(false).customCorners());
+        assertFalse(BarSettings.DEFAULT.withContinuousCorners(false).customCorners());
+        // Version 4 keeps its icon sizes and gets the default notification shape.
+        BarSettings v4 = BarSettings.decode("4\n1\nEVERYWHERE\n1\n6\n80\n100\n120");
+        assertEquals(80, v4.scale(BarSettings.StatusIcon.SIGNAL));
+        assertEquals(120, v4.scale(BarSettings.StatusIcon.WIFI));
+        assertEquals(BarSettings.DEFAULT_ROUNDNESS, v4.notificationRoundness());
+        assertTrue(v4.continuousCorners());
     }
 
     @Test

@@ -31,6 +31,17 @@ Both previews use the same icon view that runs in System UI. Charging (green) ta
 
 The app keeps pending edits in private storage and syncs over LSPosed Remote Preferences. The launcher app works offline without an account.
 
+## Notifications tab
+
+The app has a floating tab bar: the Wi-Fi tab holds the status bar settings, the speech-bubble tab holds notification styling. These work even when the iOS status bar is off.
+
+| Setting | Effect |
+| --- | --- |
+| Change notification roundness | 0% (square) to 100%, which is One UI 9's own maximum (`notification_corner_radius`, 36 dp). |
+| iOS continuous corners | Draws each corner with iOS-style continuous curvature (Figma's 60% corner smoothing), so there is no visible seam where the curve meets the straight edge. On by default. |
+
+Cards already on screen pick up a change the next time they move or the shade reopens. If One UI's blur behind notifications is active, the blurred area keeps One UI's own corner shape.
+
 ## Recovery and compatibility
 
 Turn off **Enable iOS status bar** to restore Samsung's icons. If the app or framework service is unavailable, disable **Classic Status Bar** in LSPosed Manager and reboot. LSPosed activation, module updates and removal require a fresh System UI process.

@@ -35,7 +35,8 @@ import java.util.function.Consumer;
  * <li>{@code ShadeHeaderController.onViewAttached}: bind the Quick Settings header;</li>
  * <li>{@code TintedIconManager.setTint}: follow the header's icon colour;</li>
  * <li>{@code BatteryControllerImpl.onReceive / updatePowerSave}: battery state;</li>
- * <li>constructors of {@code JavaAdapter} and {@code WifiRepositoryImpl}: Wi-Fi level.</li>
+ * <li>constructors of {@code JavaAdapter} and {@code WifiRepositoryImpl}: Wi-Fi level;</li>
+ * <li>notification corner hooks, see {@link NotificationCorners}.</li>
  * </ul>
  */
 final class SystemUiRuntime {
@@ -111,6 +112,7 @@ final class SystemUiRuntime {
         });
 
         resolve("Wi-Fi state", this::installWifi);
+        resolve("notification corners", () -> new NotificationCorners(this).install());
         module.diagnostic("Loaded for " + StatusBarModule.TARGET + " with API " + module.getApiVersion()
                 + " on " + module.getFrameworkName() + " " + module.getFrameworkVersion(), null);
     }
@@ -263,6 +265,11 @@ final class SystemUiRuntime {
         if (value != null) typeface = value;
     }
 
+    /** Remote Preferences are connected, so settings() reflects the user's choices. */
+    boolean configured() {
+        return preferences != null;
+    }
+
     boolean enabled() {
         return preferences != null && settings.enabled();
     }
@@ -286,6 +293,11 @@ final class SystemUiRuntime {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             problem("Unable to initialize or update " + area, error);
         }
+    }
+
+    /** Replaces or wraps a method. Errors restore the original call (PROTECTIVE mode). */
+    void intercept(Executable method, XposedInterface.Hooker hooker) {
+        module.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(hooker);
     }
 
     private void after(Executable method, After callback) {

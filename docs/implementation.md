@@ -18,6 +18,17 @@ Static analysis of the supplied One UI 9 `SystemUI.apk` (package `com.android.sy
 
 Cellular reception, registration and network type come from Android's subscriber callbacks (`DeviceSignals`). Dual SIM uses the active data subscription, then the default data, default voice or first active subscription.
 
+## Notification corners
+
+| Area | Verified symbols | Use |
+| --- | --- | --- |
+| Maximum radius | `ExpandableOutlineView.calculateMaxRadius()` reads `dimen/notification_corner_radius` = 36 dp (`notification_shadow_radius` = 0 when always rounded) into `RoundableState.maxRadius` | 100% of the slider. |
+| Outline and clip | `ExpandableOutlineView.getRoundedRectPath(int, int, int, int, float top, float bottom, Path)`, called by `getClipPath`, which feeds `ExpandableOutlineView$1.getOutline` (`Outline.setPath`) and child clipping | Radii scaled; with continuous corners the path is replaced. |
+| Background | `NotificationBackgroundView.setRadius(float, float)` → `mCornerRadii` → `updateBackgroundRadii()` → each `GradientDrawable` layer of `mBackground` (`SeslRecoilDrawable`), drawn in `onDraw`. `mDontModifyCorners` opts out. | Radii scaled; with continuous corners the background radius is 85% of the target and `SeslRecoilDrawable.draw` is clipped to the continuous path, only for drawables owned by a notification background. |
+| Blur | `BackgroundBlurDrawable` set as the background view's background under `NotiRune.NOTI_STYLE_ENR_WINDOW_BLUR`; no corner radius set from SystemUI | Not changed. |
+
+Continuous corners follow Figma's corner-smoothing construction at 60% smoothing. With the same radius the shape lies inside the circular rounded rectangle (checked numerically), so clipping a circular background gives the continuous edge.
+
 ## Icons
 
 | Icon | Source |
