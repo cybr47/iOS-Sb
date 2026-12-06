@@ -102,17 +102,7 @@ public final class IosCluster extends View {
         sizes();
         percent = settings.batteryPercent().shows(panel) ? state.battery().level() + "%" : "";
 
-        float width = 0;
-        if (airplane) width += IosGlyphs.airplaneWidth(airplaneH);
-        if (cellular) width += (width > 0 ? dp(4) : 0) + IosGlyphs.signalWidth(signalH);
-        if (!network.isEmpty()) width += (width > 0 ? dp(3) : 0) + measure(network, networkSize, semibold);
-        if (wifi) {
-            width += (width > 0 ? dp(4) : 0) + IosGlyphs.wifiWidth(wifiH);
-            if (radio.wifiWarning()) width += IosGlyphs.wifiWarningWidth(wifiH);
-        }
-        if (width > 0) width += dp(6);
-        if (!percent.isEmpty()) width += measure(percent, percentSize, regular) + dp(3);
-        width += IosGlyphs.batteryWidth(batteryH);
+        float width = layout(null, null);
         float old = contentWidth;
         contentWidth = width;
 
@@ -140,41 +130,73 @@ public final class IosCluster extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         if (state == null) return;
-        BarState.Radio radio = state.radio();
-        float y = getHeight() / 2f;
-        float x = getPaddingLeft();
+        layout(canvas, state.radio());
+    }
+
+    /**
+     * Lays the icons out left to right, drawing them when {@code canvas} is set, and returns the
+     * width. Each icon keeps its own gap ("Resize status icons"); a gap is space to the icon's
+     * left from the previous icon of the group. Airplane mode, always first, is spaced from One
+     * UI's system icons. With the percentage hidden, its gap still separates the battery from
+     * the connectivity icons, as the module has always drawn it.
+     */
+    private float layout(Canvas canvas, BarState.Radio radio) {
+        if (radio == null) radio = state.radio();
+        float x = getPaddingLeft(), start = x;
         boolean any = false;
         if (airplane) {
-            glyphs.airplane(canvas, x, y, airplaneH, tint);
+            x += gap(BarSettings.StatusIcon.AIRPLANE);
+            if (canvas != null) glyphs.airplane(canvas, x, y(BarSettings.StatusIcon.AIRPLANE), airplaneH, tint);
             x += IosGlyphs.airplaneWidth(airplaneH);
             any = true;
         }
         if (cellular) {
-            if (any) x += dp(4);
-            glyphs.signal(canvas, x, y, signalH, tint, radio.displayedCellBars());
+            if (any) x += gap(BarSettings.StatusIcon.SIGNAL);
+            if (canvas != null) {
+                glyphs.signal(canvas, x, y(BarSettings.StatusIcon.SIGNAL), signalH, tint, radio.displayedCellBars());
+            }
             x += IosGlyphs.signalWidth(signalH);
             any = true;
         }
         if (!network.isEmpty()) {
-            if (any) x += dp(3);
-            x = label(canvas, network, x, y, networkSize, semibold);
+            if (any) x += gap(BarSettings.StatusIcon.NETWORK);
+            x = label(canvas, network, x, y(BarSettings.StatusIcon.NETWORK), networkSize, semibold);
             any = true;
         }
         if (wifi) {
-            if (any) x += dp(4);
-            glyphs.wifi(canvas, x, y, wifiH, tint, radio.wifiBars(), radio.wifiWarning());
+            if (any) x += gap(BarSettings.StatusIcon.WIFI);
+            if (canvas != null) {
+                glyphs.wifi(canvas, x, y(BarSettings.StatusIcon.WIFI), wifiH, tint, radio.wifiBars(),
+                        radio.wifiWarning());
+            }
             x += IosGlyphs.wifiWidth(wifiH) + (radio.wifiWarning() ? IosGlyphs.wifiWarningWidth(wifiH) : 0);
             any = true;
         }
-        if (any) x += dp(6);
-        if (!percent.isEmpty()) x = label(canvas, percent, x, y, percentSize, regular) + dp(3);
-        glyphs.battery(canvas, x, y, batteryH, tint, state.battery());
+        if (any) x += gap(BarSettings.StatusIcon.PERCENT);
+        if (!percent.isEmpty()) {
+            x = label(canvas, percent, x, y(BarSettings.StatusIcon.PERCENT), percentSize, regular)
+                    + gap(BarSettings.StatusIcon.BATTERY);
+        }
+        if (canvas != null) glyphs.battery(canvas, x, y(BarSettings.StatusIcon.BATTERY), batteryH, tint, state.battery());
+        x += IosGlyphs.batteryWidth(batteryH);
+        return x - start;
+    }
+
+    private float gap(BarSettings.StatusIcon icon) {
+        return dp(settings.gap(icon));
+    }
+
+    /** Vertical centre of an icon: the view's centre, moved up by a positive offset. */
+    private float y(BarSettings.StatusIcon icon) {
+        return getHeight() / 2f - dp(settings.offset(icon));
     }
 
     private float label(Canvas canvas, String value, float x, float centerY, float size, Typeface font) {
         style(size, font);
-        text.setColor(tint);
-        canvas.drawText(value, x, centerY - (text.ascent() + text.descent()) / 2f, text);
+        if (canvas != null) {
+            text.setColor(tint);
+            canvas.drawText(value, x, centerY - (text.ascent() + text.descent()) / 2f, text);
+        }
         return x + text.measureText(value);
     }
 

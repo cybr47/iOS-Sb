@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.AdapterView;
 import android.widget.FrameLayout;
@@ -34,8 +35,8 @@ public final class SettingsActivity extends Activity {
     private PreviewBar home, panel;
     private OneUi.SwitchRow enabled, networkType, continuous;
     private Spinner percent;
-    private SeekBar iconScale, clockGap, roundness;
-    private TextView iconLabel, gapLabel, roundnessLabel;
+    private SeekBar iconScale, iconOffset, iconGap, clockGap, roundness;
+    private TextView iconLabel, offsetLabel, iconGapLabel, gapLabel, roundnessLabel;
     private Page statusPage, notificationPage;
     private TabBar tabBar;
     private TextView toolbarTitle;
@@ -190,6 +191,7 @@ public final class SettingsActivity extends Activity {
                 checked -> save(connection.settings().withNetworkType(checked)));
 
         LinearLayout resize = page.section("Resize status icons");
+        // One icon menu drives three sliders: size, height and gap.
         String[] icons = new String[BarSettings.StatusIcon.values().length];
         for (int i = 0; i < icons.length; i++) icons[i] = BarSettings.StatusIcon.values()[i].label;
         dropdown(resize, "Icon", icons, position -> {
@@ -219,20 +221,38 @@ public final class SettingsActivity extends Activity {
             save(connection.settings().withScale(selectedIcon, value));
         });
         iconScale.setFocusable(true);
-        resize.addView(ui.action("Reset this icon to 100%", () -> {
-            save(connection.settings().withScale(selectedIcon, BarSettings.DEFAULT_SCALE));
+
+        LinearLayout offsetBlock = ui.block(null);
+        resize.addView(offsetBlock);
+        offsetLabel = ui.title("");
+        offsetBlock.addView(offsetLabel);
+        iconOffset = slider(offsetBlock, "Icon height", -BarSettings.MAX_OFFSET, BarSettings.MAX_OFFSET, 1, value -> {
+            offsetLabel.setText(offsetText(selectedIcon, value));
+            save(connection.settings().withOffset(selectedIcon, value));
+        });
+
+        LinearLayout iconGapBlock = ui.block(null);
+        resize.addView(iconGapBlock);
+        iconGapLabel = ui.title("");
+        iconGapBlock.addView(iconGapLabel);
+        iconGap = slider(iconGapBlock, "Gap before icon", BarSettings.MIN_ICON_GAP, BarSettings.MAX_ICON_GAP, 1,
+                value -> {
+                    iconGapLabel.setText(iconGapText(selectedIcon, value));
+                    save(connection.settings().withGap(selectedIcon, value));
+                });
+
+        resize.addView(ui.action("Reset this icon", () -> {
+            save(connection.settings().resetIcon(selectedIcon));
             showIconScale();
         }));
-        resize.addView(ui.action("Reset all icon sizes", () -> {
-            BarSettings next = connection.settings();
-            for (BarSettings.StatusIcon icon : BarSettings.StatusIcon.values()) {
-                next = next.withScale(icon, BarSettings.DEFAULT_SCALE);
-            }
-            save(next);
+        resize.addView(ui.action("Reset all icons", () -> {
+            save(connection.settings().resetIcons());
             showIconScale();
         }));
-        page.caption("Pick an icon, then drag the slider to resize it from 50% to 150%. "
-                + "Both bars and the previews use the same size.");
+        page.caption("Pick an icon, then set its size (50% to 150%), its height (up to 16 dp up or down "
+                + "from the centre) and the gap to its left (0 to 16 dp). Both bars and the previews use "
+                + "the same values. Airplane mode's gap is the space after One UI's own system icons. "
+                + "With the battery percentage hidden, the percentage gap separates the battery from Wi-Fi.");
 
         LinearLayout clockSection = page.section("Clock");
         LinearLayout gapBlock = ui.block("Gap between clock and notification icons");
@@ -375,14 +395,39 @@ public final class SettingsActivity extends Activity {
         return icon.label + " size: " + value + "%" + (value == BarSettings.DEFAULT_SCALE ? " (default)" : "");
     }
 
+    /**
+     * Height as a share of the 16 dp range, with the distance in brackets: "+50% (+8 dp)" is
+     * 8 dp up, "-100% (-16 dp)" is 16 dp down, 0 is the centre.
+     */
+    static String offsetText(BarSettings.StatusIcon icon, int value) {
+        String sign = value > 0 ? "+" : value < 0 ? "-" : "";
+        int percent = Math.round(Math.abs(value) * 100f / BarSettings.MAX_OFFSET);
+        return icon.label + " height: " + sign + percent + "% (" + sign + Math.abs(value) + " dp)"
+                + (value == 0 ? " · centre" : "");
+    }
+
+    static String iconGapText(BarSettings.StatusIcon icon, int value) {
+        return icon.label + " gap: " + value + " dp" + (value == icon.defaultGap ? " (default)" : "");
+    }
+
+    /** Shows the selected icon's size, height and gap on the three sliders. */
     private void showIconScale() {
-        int value = connection.settings().scale(selectedIcon);
+        BarSettings current = connection.settings();
+        int value = current.scale(selectedIcon);
+        int offset = current.offset(selectedIcon);
+        int gap = current.gap(selectedIcon);
         boolean wasApplying = applying;
         applying = true;
         iconScale.setProgress((value - BarSettings.MIN_SCALE) / 5);
+        iconOffset.setProgress(offset + BarSettings.MAX_OFFSET);
+        iconGap.setProgress(gap - BarSettings.MIN_ICON_GAP);
         applying = wasApplying;
         iconScale.setContentDescription(selectedIcon.label + " size");
+        iconOffset.setContentDescription(selectedIcon.label + " height");
+        iconGap.setContentDescription(selectedIcon.label + " gap");
         iconLabel.setText(scaleText(selectedIcon, value));
+        offsetLabel.setText(offsetText(selectedIcon, offset));
+        iconGapLabel.setText(iconGapText(selectedIcon, gap));
     }
 
     private static String gapText(int value) {
@@ -430,6 +475,15 @@ public final class SettingsActivity extends Activity {
         home.setContent(current, snapshot);
         if (notificationPreview != null) notificationPreview.setSettings(current);
         panel.setContent(current, snapshot);
+        // Grow the preview strips so icons moved up or down stay on them.
+        int height = ui.dp(40 + 2 * current.maxOffset());
+        for (PreviewBar bar : new PreviewBar[] {home, panel}) {
+            ViewGroup.LayoutParams params = bar.getLayoutParams();
+            if (params != null && params.height != height) {
+                params.height = height;
+                bar.setLayoutParams(params);
+            }
+        }
     }
 
     private PreviewBar preview(LinearLayout card, String name, boolean isPanel) {

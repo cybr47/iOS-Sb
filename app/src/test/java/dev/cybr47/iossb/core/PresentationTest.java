@@ -105,6 +105,44 @@ public class PresentationTest {
         assertEquals(0, new BarState.Battery(-4, false, false).level());
     }
 
+    @Test
+    public void iconPositionsAndGapsRoundTripAndMigrate() {
+        BarSettings value = BarSettings.DEFAULT
+                .withOffset(BarSettings.StatusIcon.WIFI, 8)
+                .withOffset(BarSettings.StatusIcon.BATTERY, -16)
+                .withGap(BarSettings.StatusIcon.SIGNAL, 12)
+                .withScale(BarSettings.StatusIcon.PERCENT, 90);
+        assertEquals(value, BarSettings.decode(value.encode()));
+        assertEquals(8, value.offset(BarSettings.StatusIcon.WIFI));
+        assertEquals(16, value.maxOffset());
+        // Defaults are the spacing the cluster has always drawn.
+        assertEquals(4, BarSettings.DEFAULT.gap(BarSettings.StatusIcon.SIGNAL));
+        assertEquals(3, BarSettings.DEFAULT.gap(BarSettings.StatusIcon.NETWORK));
+        assertEquals(4, BarSettings.DEFAULT.gap(BarSettings.StatusIcon.WIFI));
+        assertEquals(6, BarSettings.DEFAULT.gap(BarSettings.StatusIcon.PERCENT));
+        assertEquals(3, BarSettings.DEFAULT.gap(BarSettings.StatusIcon.BATTERY));
+        assertEquals(0, BarSettings.DEFAULT.gap(BarSettings.StatusIcon.AIRPLANE));
+        assertEquals(0, BarSettings.DEFAULT.maxOffset());
+        // Clamped to 16 dp either way and to 0 to 16 dp of gap.
+        assertEquals(16, BarSettings.DEFAULT.withOffset(BarSettings.StatusIcon.SIGNAL, 40).offset(BarSettings.StatusIcon.SIGNAL));
+        assertEquals(-16, BarSettings.DEFAULT.withOffset(BarSettings.StatusIcon.SIGNAL, -40).offset(BarSettings.StatusIcon.SIGNAL));
+        assertEquals(0, BarSettings.DEFAULT.withGap(BarSettings.StatusIcon.WIFI, -2).gap(BarSettings.StatusIcon.WIFI));
+        assertEquals(16, BarSettings.DEFAULT.withGap(BarSettings.StatusIcon.WIFI, 30).gap(BarSettings.StatusIcon.WIFI));
+        // Resetting one icon restores its size, height and gap only.
+        BarSettings reset = value.resetIcon(BarSettings.StatusIcon.WIFI);
+        assertEquals(0, reset.offset(BarSettings.StatusIcon.WIFI));
+        assertEquals(-16, reset.offset(BarSettings.StatusIcon.BATTERY));
+        assertEquals(BarSettings.DEFAULT.withEnabled(value.enabled()), value.resetIcons());
+        // Version 5 keeps everything and gets centred icons with default gaps.
+        BarSettings v5 = BarSettings.decode("5\n1\nPANEL\n0\n9\n40\n0\n80\n100\n120");
+        assertEquals(80, v5.scale(BarSettings.StatusIcon.SIGNAL));
+        assertEquals(40, v5.notificationRoundness());
+        assertEquals(0, v5.offset(BarSettings.StatusIcon.SIGNAL));
+        assertEquals(4, v5.gap(BarSettings.StatusIcon.WIFI));
+        // A truncated version 6 falls back to defaults.
+        assertEquals(BarSettings.DEFAULT, BarSettings.decode("6\n1\nEVERYWHERE\n1\n6\n100\n1\n6\n100"));
+    }
+
     private static BarState.Radio radio(BarState.MobileService service, int wifi, boolean data) {
         return new BarState.Radio(service, 4, wifi, false, data, "5G");
     }

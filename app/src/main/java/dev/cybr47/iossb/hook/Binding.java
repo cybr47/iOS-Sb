@@ -5,6 +5,7 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.LinearLayout;
 
+import dev.cybr47.iossb.core.BarSettings;
 import dev.cybr47.iossb.core.IosCluster;
 
 import java.lang.reflect.Method;
@@ -36,6 +37,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
     private final String[] slots;
     private final Map<View, Integer> hiddenBatteries = new IdentityHashMap<>();
     private final ArrayList<Faded> faded = new ArrayList<>();
+    private final Map<ViewGroup, boolean[]> unclipped = new IdentityHashMap<>();
     private ViewTreeObserver observer;
     private boolean active, failed;
 
@@ -69,6 +71,12 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
         params.gravity = android.view.Gravity.CENTER_VERTICAL;
+        // Extend the cluster past the icon strip by the largest vertical offset in both
+        // directions. Negative margins leave One UI's layout untouched: the strip keeps its
+        // height and the icons stay centred on it until an offset moves them.
+        int room = Math.round(BarSettings.MAX_OFFSET * root.getResources().getDisplayMetrics().density);
+        params.topMargin = -room;
+        params.bottomMargin = -room;
         host.addView(cluster, host.indexOfChild(statusIcons) + 1, params);
         root.addOnAttachStateChangeListener(this);
         observer = root.getViewTreeObserver();
@@ -85,6 +93,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
             if (active) {
                 cluster.setContent(runtime.settings(), runtime.state());
                 cluster.setTypeface(runtime.typeface());
+                unclip(runtime.settings().maxOffset() > 0);
                 onUpdate();
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
@@ -108,6 +117,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
             for (String slot : slots) removeIgnored.invoke(statusIcons, slot);
             statusIcons.requestLayout();
         } finally {
+            unclip(false);
             cluster.setVisibility(View.GONE);
             for (Faded item : faded) item.restore();
             hiddenBatteries.forEach((view, visibility) -> {
@@ -134,6 +144,31 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
             }
         }
         return changed;
+    }
+
+    /**
+     * While an icon is moved up or down it can leave the strip, so the strip and the containers
+     * up to the bar's root stop clipping their children. Stock clipping comes back once every
+     * offset is 0 again, or when the module is switched off.
+     */
+    private void unclip(boolean wanted) {
+        if (wanted && unclipped.isEmpty()) {
+            for (ViewGroup group = host; group != null; ) {
+                unclipped.put(group, new boolean[] {group.getClipChildren(), group.getClipToPadding()});
+                group.setClipChildren(false);
+                group.setClipToPadding(false);
+                if (group == root || !(group.getParent() instanceof ViewGroup parent)) break;
+                group = parent;
+            }
+            root.invalidate();
+        } else if (!wanted && !unclipped.isEmpty()) {
+            unclipped.forEach((group, clip) -> {
+                group.setClipChildren(clip[0]);
+                group.setClipToPadding(clip[1]);
+            });
+            unclipped.clear();
+            root.invalidate();
+        }
     }
 
     boolean isBattery(View child) {
