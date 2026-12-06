@@ -40,7 +40,7 @@ The app follows One UI's look (Samsung's SESL components): an extended app bar w
 | Change notification roundness | 0% (square) to 100%, which is One UI 9's own maximum (`notification_corner_radius`, 36 dp). |
 | iOS continuous corners | Draws each corner with iOS-style continuous curvature (Figma's 60% corner smoothing), so there is no visible seam where the curve meets the straight edge. On by default. |
 
-The music card (Samsung's media player in the notification shade and Quick Settings) follows the same setting. Cards already on screen pick up a change the next time they move or the shade reopens. The blurred, tinted card One UI 9 draws behind each notification follows the setting too. With continuous corners its tint uses the continuous shape; the blur itself can only have circular corners, so it uses a slightly larger radius that stays inside the card.
+**Change music card roundness** sets the music card (Samsung's media player in the notification shade and Quick Settings) separately, 0% to 100% of One UI's own radius. iOS continuous corners apply to both. Changes reach cards already on screen right away. The blurred, tinted card One UI 9 draws behind each notification follows the setting too. With continuous corners its tint uses the continuous shape; the blur itself can only have circular corners, so it uses a slightly larger radius that stays inside the card.
 
 ## Recovery and compatibility
 

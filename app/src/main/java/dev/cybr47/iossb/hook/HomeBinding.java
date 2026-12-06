@@ -2,6 +2,7 @@ package dev.cybr47.iossb.hook;
 
 import android.graphics.Color;
 import android.graphics.Rect;
+import android.graphics.Typeface;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -29,7 +30,13 @@ final class HomeBinding extends Binding {
     private final ArrayList<Rect> areas = new ArrayList<>();
     private int darkTint = Color.WHITE;
     private int originalGap = Integer.MIN_VALUE;
+    private Typeface clockFace;
     private boolean registered;
+    /** The tint depends on where the cluster sits, so it is re-checked when it moves. */
+    private final View.OnLayoutChangeListener moved = (view, left, top, right, bottom,
+            oldLeft, oldTop, oldRight, oldBottom) -> {
+        if (left != oldLeft || top != oldTop || right != oldRight || bottom != oldBottom) applyTint();
+    };
 
     HomeBinding(SystemUiRuntime runtime, ViewGroup root, Object dispatcher) throws ReflectiveOperationException {
         super(runtime, root,
@@ -69,10 +76,12 @@ final class HomeBinding extends Binding {
         super.attach();
         addDark.invoke(dispatcher, receiver);
         registered = true;
+        cluster.addOnLayoutChangeListener(moved);
     }
 
     @Override
     void close() throws ReflectiveOperationException {
+        cluster.removeOnLayoutChangeListener(moved);
         try {
             if (registered) removeDark.invoke(dispatcher, receiver);
             registered = false;
@@ -119,24 +128,30 @@ final class HomeBinding extends Binding {
         applyTint();
     }
 
+    /**
+     * Runs before every frame of the status bar, so it only compares cached values: the clock's
+     * typeface (Samsung swaps it on font changes) and the clock gap, which Samsung can reset.
+     */
     @Override
     boolean onFrame() {
-        runtime.setTypeface(clock.getTypeface());
-        cluster.setTypeface(clock.getTypeface());
-        applyTint();
+        Typeface face = clock.getTypeface();
+        if (face != clockFace) {
+            clockFace = face;
+            runtime.setTypeface(face);
+            cluster.setTypeface(face);
+        }
         // Never skip frames for the gap: if Samsung keeps resetting it, the bar must still draw.
         applyGap();
         return false;
     }
 
     /** Sets the clock container's end margin, which is what separates it from the notifications. */
-    private boolean applyGap() {
-        if (!(clockContainer.getLayoutParams() instanceof ViewGroup.MarginLayoutParams params)) return false;
+    private void applyGap() {
+        if (!(clockContainer.getLayoutParams() instanceof ViewGroup.MarginLayoutParams params)) return;
         int gap = Math.round(runtime.settings().clockGap() * root.getResources().getDisplayMetrics().density);
-        if (params.getMarginEnd() == gap) return false;
+        if (params.getMarginEnd() == gap) return;
         if (originalGap == Integer.MIN_VALUE) originalGap = params.getMarginEnd();
         params.setMarginEnd(gap);
         clockContainer.setLayoutParams(params);
-        return true;
     }
 }

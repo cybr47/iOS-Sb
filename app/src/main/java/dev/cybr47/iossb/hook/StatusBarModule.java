@@ -20,9 +20,9 @@ public final class StatusBarModule extends XposedModule {
     public void onPackageReady(PackageReadyParam param) {
         if (initialized || !TARGET.equals(process) || !TARGET.equals(param.getPackageName())) return;
         initialized = true;
+        // Only the verified device and release; anywhere else SystemUI stays untouched.
         if (Build.VERSION.SDK_INT != 37 || !"SM-S931B".equals(Build.MODEL)
                 || !"samsung".equalsIgnoreCase(Build.MANUFACTURER)) {
-            log(Log.INFO, TAG, "Stock bar retained on " + Build.MODEL + " SDK " + Build.VERSION.SDK_INT);
             return;
         }
         if (getApiVersion() < API_102 || (getFrameworkProperties() & PROP_CAP_REMOTE) == 0) {
@@ -37,8 +37,8 @@ public final class StatusBarModule extends XposedModule {
         return false;
     }
 
+    /** Reports a failure once (see {@link SystemUiRuntime#problem}); nothing is logged otherwise. */
     void diagnostic(String message, Throwable cause) {
-        if (cause == null) log(Log.INFO, TAG, message);
-        else log(Log.WARN, TAG, message, cause);
+        log(Log.WARN, TAG, message, cause);
     }
 }

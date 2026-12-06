@@ -18,10 +18,12 @@ import java.util.List;
  * @param offsets        vertical position of each {@link StatusIcon} in dp, positive moves it up
  *                       (-16 to 16, 0 is centred), in enum order
  * @param gaps           space to the left of each {@link StatusIcon} in dp (0 to 16), in enum order
+ * @param mediaRoundness music card corner radius, 0 to 100 percent of One UI's own
  */
 public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolean networkType,
                           int clockGap, List<Integer> scales, int notificationRoundness,
-                          boolean continuousCorners, List<Integer> offsets, List<Integer> gaps) {
+                          boolean continuousCorners, List<Integer> offsets, List<Integer> gaps,
+                          int mediaRoundness) {
     public static final String GROUP = "status_bar";
     public static final String KEY = "settings";
     public static final int MIN_SCALE = 50, MAX_SCALE = 150, DEFAULT_SCALE = 100;
@@ -31,7 +33,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     public static final int MAX_OFFSET = 16;
     public static final int MIN_ICON_GAP = 0, MAX_ICON_GAP = 16;
     public static final BarSettings DEFAULT = new BarSettings(true, BatteryPercent.EVERYWHERE, true,
-            DEFAULT_CLOCK_GAP, List.of(), DEFAULT_ROUNDNESS, true, List.of(), List.of());
+            DEFAULT_CLOCK_GAP, List.of(), DEFAULT_ROUNDNESS, true, List.of(), List.of(), DEFAULT_ROUNDNESS);
 
     /** Icons the module draws, in the order the resize menu lists them. */
     public enum StatusIcon {
@@ -73,6 +75,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         }
         scales = List.copyOf(normalized);
         notificationRoundness = clamp(notificationRoundness, 0, 100);
+        mediaRoundness = clamp(mediaRoundness, 0, 100);
         List<Integer> shifted = new ArrayList<>(StatusIcon.values().length);
         List<Integer> spaced = new ArrayList<>(StatusIcon.values().length);
         for (StatusIcon icon : StatusIcon.values()) {
@@ -88,17 +91,23 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
 
     public BarSettings(boolean enabled, BatteryPercent batteryPercent, boolean networkType,
                        int clockGap, List<Integer> scales) {
-        this(enabled, batteryPercent, networkType, clockGap, scales, DEFAULT_ROUNDNESS, true, List.of(), List.of());
+        this(enabled, batteryPercent, networkType, clockGap, scales, DEFAULT_ROUNDNESS, true, List.of(), List.of(),
+                DEFAULT_ROUNDNESS);
     }
 
     public BarSettings withNotificationRoundness(int value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, value, continuousCorners,
-                offsets, gaps);
+                offsets, gaps, mediaRoundness);
+    }
+
+    public BarSettings withMediaRoundness(int value) {
+        return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
+                continuousCorners, offsets, gaps, value);
     }
 
     public BarSettings withContinuousCorners(boolean value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness, value,
-                offsets, gaps);
+                offsets, gaps, mediaRoundness);
     }
 
     /** Vertical offset in dp, positive is up. */
@@ -110,7 +119,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         List<Integer> next = new ArrayList<>(offsets);
         next.set(icon.ordinal(), value);
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, next, gaps);
+                continuousCorners, next, gaps, mediaRoundness);
     }
 
     /** Largest offset in either direction, in dp. */
@@ -129,7 +138,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         List<Integer> next = new ArrayList<>(gaps);
         next.set(icon.ordinal(), value);
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, next);
+                continuousCorners, offsets, next, mediaRoundness);
     }
 
     /** Size, position and gap of one icon back to their defaults. */
@@ -140,12 +149,17 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     /** Sizes, positions and gaps of every icon back to their defaults. */
     public BarSettings resetIcons() {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, List.of(), notificationRoundness,
-                continuousCorners, List.of(), List.of());
+                continuousCorners, List.of(), List.of(), mediaRoundness);
     }
 
     /** True when notification corners differ from One UI's. Independent of the status bar switch. */
     public boolean customCorners() {
         return continuousCorners || notificationRoundness != DEFAULT_ROUNDNESS;
+    }
+
+    /** True when the music card's corners differ from One UI's. */
+    public boolean customMediaCorners() {
+        return continuousCorners || mediaRoundness != DEFAULT_ROUNDNESS;
     }
 
     public int scale(StatusIcon icon) {
@@ -161,27 +175,27 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         List<Integer> next = new ArrayList<>(scales);
         next.set(icon.ordinal(), value);
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, next, notificationRoundness,
-                continuousCorners, offsets, gaps);
+                continuousCorners, offsets, gaps, mediaRoundness);
     }
 
     public BarSettings withEnabled(boolean value) {
         return new BarSettings(value, batteryPercent, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, gaps);
+                continuousCorners, offsets, gaps, mediaRoundness);
     }
 
     public BarSettings withBatteryPercent(BatteryPercent value) {
         return new BarSettings(enabled, value, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, gaps);
+                continuousCorners, offsets, gaps, mediaRoundness);
     }
 
     public BarSettings withNetworkType(boolean value) {
         return new BarSettings(enabled, batteryPercent, value, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, gaps);
+                continuousCorners, offsets, gaps, mediaRoundness);
     }
 
     public BarSettings withClockGap(int value) {
         return new BarSettings(enabled, batteryPercent, networkType, value, scales, notificationRoundness,
-                continuousCorners, offsets, gaps);
+                continuousCorners, offsets, gaps, mediaRoundness);
     }
 
     public static BarSettings read(SharedPreferences preferences) {
@@ -189,22 +203,23 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     }
 
     /**
-     * Version 6: switch, percentage, network type, clock gap, notification roundness, continuous
+     * Version 7: switch, percentage, network type, clock gap, notification roundness, continuous
      * corners, the icon count n, then n scales, n vertical offsets and n gaps in StatusIcon order
-     * (new icons can be appended later).
+     * (new icons can be appended later), then the music card roundness.
      */
     public String encode() {
-        List<String> fields = new ArrayList<>(List.of("6", flag(enabled), batteryPercent.name(),
+        List<String> fields = new ArrayList<>(List.of("7", flag(enabled), batteryPercent.name(),
                 flag(networkType), Integer.toString(clockGap), Integer.toString(notificationRoundness),
                 flag(continuousCorners), Integer.toString(scales.size())));
         for (int value : scales) fields.add(Integer.toString(value));
         for (int value : offsets) fields.add(Integer.toString(value));
         for (int value : gaps) fields.add(Integer.toString(value));
+        fields.add(Integer.toString(mediaRoundness));
         return String.join("\n", fields);
     }
 
     /**
-     * Reads versions 4 to 6; older versions get default offsets and gaps. Version 3 keeps
+     * Reads versions 4 to 7; older versions get default offsets and gaps. Version 3 keeps
      * everything and maps its 4G / 5G size to {@link StatusIcon#NETWORK}; versions 1 and 2 keep
      * the switch and percentage mode.
      */
@@ -212,9 +227,10 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         if (value == null) return DEFAULT;
         String[] fields = value.split("\n");
         try {
-            if (fields.length >= 8 && fields[0].equals("6")) {
+            boolean v7 = fields[0].equals("7");
+            if (fields.length >= 8 && (v7 || fields[0].equals("6"))) {
                 int count = Integer.parseInt(fields[7]);
-                if (count < 0 || fields.length < 8 + 3 * count) return DEFAULT;
+                if (count < 0 || fields.length < 8 + 3 * count + (v7 ? 1 : 0)) return DEFAULT;
                 List<Integer> scales = new ArrayList<>(), offsets = new ArrayList<>(), gaps = new ArrayList<>();
                 for (int i = 0; i < count; i++) {
                     scales.add(Integer.parseInt(fields[8 + i]));
@@ -223,14 +239,16 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
                 }
                 return new BarSettings(fields[1].equals("1"), BatteryPercent.valueOf(fields[2]),
                         fields[3].equals("1"), Integer.parseInt(fields[4]), scales,
-                        Integer.parseInt(fields[5]), fields[6].equals("1"), offsets, gaps);
+                        Integer.parseInt(fields[5]), fields[6].equals("1"), offsets, gaps,
+                        v7 ? Integer.parseInt(fields[8 + 3 * count]) : DEFAULT_ROUNDNESS);
             }
             if (fields.length >= 7 && fields[0].equals("5")) {
                 List<Integer> scales = new ArrayList<>();
                 for (int i = 7; i < fields.length; i++) scales.add(Integer.parseInt(fields[i]));
                 return new BarSettings(fields[1].equals("1"), BatteryPercent.valueOf(fields[2]),
                         fields[3].equals("1"), Integer.parseInt(fields[4]), scales,
-                        Integer.parseInt(fields[5]), fields[6].equals("1"), List.of(), List.of());
+                        Integer.parseInt(fields[5]), fields[6].equals("1"), List.of(), List.of(),
+                        DEFAULT_ROUNDNESS);
             }
             if (fields.length >= 5 && fields[0].equals("4")) {
                 List<Integer> scales = new ArrayList<>();

@@ -51,6 +51,7 @@ final class SystemUiRuntime {
     private final Set<String> warnings = new HashSet<>();
 
     private DeviceSignals signals;
+    private NotificationCorners corners;
     private Context context;
     private SharedPreferences preferences;
     private BarSettings settings = BarSettings.DEFAULT;
@@ -86,7 +87,7 @@ final class SystemUiRuntime {
                 resolve("Quick Settings header views", () -> bind(new PanelBinding(this, group, receiver)));
             });
             after(symbols.method(SamsungSymbols.TINTED, "setTint", int.class, int.class), (receiver, args) -> {
-                for (Binding binding : new ArrayList<>(bindings.values())) {
+                for (Binding binding : bindings.values()) {
                     if (binding instanceof PanelBinding panel && panel.hasManager(receiver)) panel.refreshTint();
                 }
             });
@@ -112,9 +113,11 @@ final class SystemUiRuntime {
         });
 
         resolve("Wi-Fi state", this::installWifi);
-        resolve("notification corners", () -> new NotificationCorners(this).install());
-        module.diagnostic("Loaded for " + StatusBarModule.TARGET + " with API " + module.getApiVersion()
-                + " on " + module.getFrameworkName() + " " + module.getFrameworkVersion(), null);
+        resolve("notification corners", () -> {
+            NotificationCorners hooks = new NotificationCorners(this);
+            hooks.install();
+            corners = hooks;
+        });
     }
 
     private boolean tryHome(ViewGroup group, Object dispatcher) {
@@ -217,8 +220,7 @@ final class SystemUiRuntime {
             BarSettings restored = BarSettings.read(candidate);
             candidate.registerOnSharedPreferenceChangeListener(preferenceChanges);
             preferences = candidate;
-            settings = restored;
-            refresh();
+            applySettings(restored, true);
         } catch (RuntimeException | LinkageError error) {
             if (candidate != null) candidate.unregisterOnSharedPreferenceChangeListener(preferenceChanges);
             preferences = null;
@@ -241,12 +243,19 @@ final class SystemUiRuntime {
             (shared, key) -> onMain(() -> {
                 if (shared != preferences || (key != null && !BarSettings.KEY.equals(key))) return;
                 try {
-                    settings = BarSettings.read(shared);
-                    refresh();
+                    applySettings(BarSettings.read(shared), false);
                 } catch (RuntimeException error) {
                     problem("Unable to refresh Remote Preferences", error);
                 }
             });
+
+    /** {@code connected}: Remote Preferences were just connected, so every corner changes from stock. */
+    private void applySettings(BarSettings next, boolean connected) {
+        BarSettings before = connected ? null : settings;
+        settings = next;
+        refresh();
+        if (corners != null) corners.settingsChanged(before, next);
+    }
 
     private final BroadcastReceiver unlock = new BroadcastReceiver() {
         @Override
@@ -300,16 +309,10 @@ final class SystemUiRuntime {
      * {@code name}. Needed where Samsung's small final methods were inlined into these callers
      * during compilation, which otherwise bypasses hooks on the inlined method.
      */
-    int deoptimize(String className, String name) throws ClassNotFoundException {
-        int count = 0;
+    void deoptimize(String className, String name) throws ClassNotFoundException {
         for (var method : symbols.type(className).getDeclaredMethods()) {
-            if (method.getName().equals(name) && module.deoptimize(method)) count++;
+            if (method.getName().equals(name)) module.deoptimize(method);
         }
-        return count;
-    }
-
-    void note(String message) {
-        module.diagnostic(message, null);
     }
 
     /** Replaces or wraps a method. Errors restore the original call (PROTECTIVE mode). */

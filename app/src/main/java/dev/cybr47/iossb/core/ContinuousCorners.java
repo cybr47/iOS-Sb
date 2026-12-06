@@ -34,18 +34,18 @@ public final class ContinuousCorners {
 
     private ContinuousCorners() {}
 
-    /** Replaces {@code path} with a continuous-corner rectangle. */
+    /** Replaces {@code path} with a continuous-corner rectangle. Main thread only; allocation-free. */
     public static void set(Path path, float left, float top, float right, float bottom,
                            float topRadius, float bottomRadius, float smoothing) {
         path.reset();
         float width = right - left, height = bottom - top;
         if (width <= 0 || height <= 0) return;
         float budget = Math.min(width, height) / 2f;
-        Corner[] corners = new Corner[4];
-        for (int i = 0; i < 4; i++) {
-            corners[i] = new Corner(i < 2 ? (i == 0 ? topRadius : bottomRadius)
-                    : (i == 2 ? bottomRadius : topRadius), smoothing, budget);
-        }
+        Corner[] corners = SCRATCH;
+        corners[0].init(topRadius, smoothing, budget);
+        corners[1].init(bottomRadius, smoothing, budget);
+        corners[2].init(bottomRadius, smoothing, budget);
+        corners[3].init(topRadius, smoothing, budget);
         // Start where the top-left corner ends, on the top edge.
         path.moveTo(left + corners[3].length, top);
         for (int i = 0; i < 4; i++) {
@@ -58,9 +58,11 @@ public final class ContinuousCorners {
 
     /** One corner's Figma parameters. Lengths are measured from the corner along each edge. */
     private static final class Corner {
-        final float radius, length, a, b, c, d, arcLength, arcDegrees;
+        float radius, length, a, b, c, d, arcLength, arcDegrees;
+        /** Scratch points p0, p1, p2 of {@link #emit}. */
+        private final float[] p0 = new float[2], p1 = new float[2], p2 = new float[2];
 
-        Corner(float radius, float smoothing, float budget) {
+        void init(float radius, float smoothing, float budget) {
             radius = Math.max(0f, Math.min(radius, budget));
             this.radius = radius;
             if (radius <= 0f) {
@@ -95,10 +97,10 @@ public final class ContinuousCorners {
             // Local frame: x runs along u (into the corner), y along v (out of it).
             float sx = cx - ux * length, sy = cy - uy * length;
             path.lineTo(sx, sy);
-            float[] p0 = point(sx, sy, ux, uy, vx, vy, a + b + c, d);
+            point(p0, sx, sy, ux, uy, vx, vy, a + b + c, d);
             path.cubicTo(x(sx, ux, vx, a, 0), y(sy, uy, vy, a, 0),
                     x(sx, ux, vx, a + b, 0), y(sy, uy, vy, a + b, 0), p0[0], p0[1]);
-            float[] p1 = point(p0[0], p0[1], ux, uy, vx, vy, arcLength, arcLength);
+            point(p1, p0[0], p0[1], ux, uy, vx, vy, arcLength, arcLength);
             if (arcDegrees > 0.01f) {
                 // Circle centre sits radius back along u and radius forward along v.
                 float ox = cx - ux * radius + vx * radius, oy = cy - uy * radius + vy * radius;
@@ -108,7 +110,7 @@ public final class ContinuousCorners {
             } else {
                 path.lineTo(p1[0], p1[1]);
             }
-            float[] p2 = point(p1[0], p1[1], ux, uy, vx, vy, d, a + b + c);
+            point(p2, p1[0], p1[1], ux, uy, vx, vy, d, a + b + c);
             path.cubicTo(x(p1[0], ux, vx, d, c), y(p1[1], uy, vy, d, c),
                     x(p1[0], ux, vx, d, b + c), y(p1[1], uy, vy, d, b + c), p2[0], p2[1]);
         }
@@ -121,12 +123,14 @@ public final class ContinuousCorners {
             return origin + uy * along + vy * across;
         }
 
-        private static float[] point(float ox, float oy, float ux, float uy, float vx, float vy,
-                                     float along, float across) {
-            return new float[] {x(ox, ux, vx, along, across), y(oy, uy, vy, along, across)};
+        private static void point(float[] out, float ox, float oy, float ux, float uy, float vx, float vy,
+                                  float along, float across) {
+            out[0] = x(ox, ux, vx, along, across);
+            out[1] = y(oy, uy, vy, along, across);
         }
     }
 
     // Main thread only (SystemUI drawing and the settings preview).
     private static final RectF OVAL = new RectF();
+    private static final Corner[] SCRATCH = {new Corner(), new Corner(), new Corner(), new Corner()};
 }

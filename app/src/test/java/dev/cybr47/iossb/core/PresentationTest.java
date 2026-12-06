@@ -143,6 +143,33 @@ public class PresentationTest {
         assertEquals(BarSettings.DEFAULT, BarSettings.decode("6\n1\nEVERYWHERE\n1\n6\n100\n1\n6\n100"));
     }
 
+    @Test
+    public void musicCardRoundnessRoundTripsAndMigrates() {
+        BarSettings value = BarSettings.DEFAULT.withMediaRoundness(30).withNotificationRoundness(70);
+        BarSettings decoded = BarSettings.decode(value.encode());
+        assertEquals(value, decoded);
+        assertEquals(30, decoded.mediaRoundness());
+        assertEquals(70, decoded.notificationRoundness());
+        assertTrue(value.encode().startsWith("7\n"));
+        // Independent of the notification slider, clamped to 0 to 100.
+        BarSettings stock = BarSettings.DEFAULT.withContinuousCorners(false);
+        assertFalse(stock.customMediaCorners());
+        assertTrue(stock.withMediaRoundness(50).customMediaCorners());
+        assertFalse(stock.withMediaRoundness(50).customCorners());
+        assertEquals(0, BarSettings.DEFAULT.withMediaRoundness(-1).mediaRoundness());
+        assertEquals(100, BarSettings.DEFAULT.withMediaRoundness(400).mediaRoundness());
+        // Other edits and icon resets keep it.
+        assertEquals(30, value.withGap(BarSettings.StatusIcon.WIFI, 9).resetIcons().withEnabled(false).mediaRoundness());
+        // Version 6 has no music card value and gets One UI's radius.
+        String v6 = value.encode().replaceFirst("^7", "6");
+        v6 = v6.substring(0, v6.lastIndexOf('\n'));
+        BarSettings migrated = BarSettings.decode(v6);
+        assertEquals(BarSettings.DEFAULT_ROUNDNESS, migrated.mediaRoundness());
+        assertEquals(70, migrated.notificationRoundness());
+        // A version 7 without its last field falls back to defaults.
+        assertEquals(BarSettings.DEFAULT, BarSettings.decode(v6.replaceFirst("^6", "7")));
+    }
+
     private static BarState.Radio radio(BarState.MobileService service, int wifi, boolean data) {
         return new BarState.Radio(service, 4, wifi, false, data, "5G");
     }

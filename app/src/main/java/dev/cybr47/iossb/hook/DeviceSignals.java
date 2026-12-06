@@ -81,16 +81,13 @@ final class DeviceSignals {
         IntentFilter filter = new IntentFilter();
         filter.addAction(Intent.ACTION_BATTERY_CHANGED);
         filter.addAction(Intent.ACTION_AIRPLANE_MODE_CHANGED);
-        filter.addAction(Intent.ACTION_LOCALE_CHANGED);
-        filter.addAction(Intent.ACTION_SCREEN_ON);
-        filter.addAction(Intent.ACTION_CONFIGURATION_CHANGED);
         filter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
         filter.addAction(WifiManager.RSSI_CHANGED_ACTION);
         filter.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION);
         safely(() -> {
             Intent sticky = context.registerReceiver(events, filter, null, main, Context.RECEIVER_EXPORTED);
             receiverRegistered = true;
-            if (sticky != null) readBattery(sticky);
+            if (sticky != null) readBattery(sticky, powerSave());
         });
         if (connectivity != null) safely(() -> {
             connectivity.registerNetworkCallback(new NetworkRequest.Builder()
@@ -157,7 +154,7 @@ final class DeviceSignals {
         public void onReceive(Context context, Intent intent) {
             if (!running || intent.getAction() == null) return;
             switch (intent.getAction()) {
-                case Intent.ACTION_BATTERY_CHANGED -> readBattery(intent);
+                case Intent.ACTION_BATTERY_CHANGED -> readBattery(intent, battery.powerSave());
                 case PowerManager.ACTION_POWER_SAVE_MODE_CHANGED ->
                         battery = new BarState.Battery(battery.level(), battery.charging(), powerSave());
                 case Intent.ACTION_AIRPLANE_MODE_CHANGED -> {
@@ -165,15 +162,19 @@ final class DeviceSignals {
                             Settings.Global.AIRPLANE_MODE_ON, 0) == 1;
                     safely(DeviceSignals.this::selectLine);
                 }
-                case WifiManager.RSSI_CHANGED_ACTION, WifiManager.NETWORK_STATE_CHANGED_ACTION ->
-                        safely(DeviceSignals.this::updateWifi);
+                case WifiManager.RSSI_CHANGED_ACTION -> {
+                    // Frequent; SystemUI's own Wi-Fi model already carries the level when present.
+                    if (nativeWifi < 0) safely(DeviceSignals.this::updateWifi);
+                }
+                case WifiManager.NETWORK_STATE_CHANGED_ACTION -> safely(DeviceSignals.this::updateWifi);
                 default -> { }
             }
             publish();
         }
     };
 
-    private void readBattery(Intent intent) {
+    /** Battery broadcasts are frequent; power saving comes from its own broadcast, not a query. */
+    private void readBattery(Intent intent, boolean saving) {
         int raw = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
         int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
         if (raw < 0 || scale <= 0) return;
@@ -181,7 +182,7 @@ final class DeviceSignals {
         boolean charging = status == BatteryManager.BATTERY_STATUS_CHARGING
                 || (status == BatteryManager.BATTERY_STATUS_FULL
                 && intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0);
-        battery = new BarState.Battery(Math.round(raw * 100f / scale), charging, powerSave());
+        battery = new BarState.Battery(Math.round(raw * 100f / scale), charging, saving);
     }
 
     private boolean powerSave() {

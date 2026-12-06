@@ -36,8 +36,8 @@ public final class SettingsActivity extends Activity {
     private PreviewBar home, panel;
     private OneUi.SwitchRow enabled, networkType, continuous;
     private Spinner percent;
-    private SeekBar iconScale, iconOffset, iconGap, clockGap, roundness;
-    private TextView iconLabel, offsetLabel, iconGapLabel, gapLabel, roundnessLabel;
+    private SeekBar iconScale, iconOffset, iconGap, clockGap, roundness, mediaRoundness;
+    private TextView iconLabel, offsetLabel, iconGapLabel, gapLabel, roundnessLabel, mediaLabel;
     private Page statusPage, notificationPage;
     private TabBar tabBar;
     private TextView toolbarTitle;
@@ -299,17 +299,27 @@ public final class SettingsActivity extends Activity {
             roundnessLabel.setText(roundnessText(value));
             save(connection.settings().withNotificationRoundness(value));
         });
+        LinearLayout mediaBlock = ui.block("Music card roundness");
+        shape.addView(mediaBlock);
+        mediaLabel = ui.summary("");
+        mediaLabel.setTextColor(ui.accent);
+        mediaBlock.addView(mediaLabel);
+        mediaRoundness = slider(mediaBlock, "Music card roundness", 0, 100, 1, value -> {
+            mediaLabel.setText(mediaText(value));
+            save(connection.settings().withMediaRoundness(value));
+        });
         continuous = toggle(shape, "iOS continuous corners",
                 "Eases each corner into the straight edges, like iOS, so there is no visible "
-                        + "seam where the curve meets the flat side.",
+                        + "seam where the curve meets the flat side. Applies to notifications and the music card.",
                 checked -> save(connection.settings().withContinuousCorners(checked)));
         shape.addView(ui.action("Reset notification shape", () -> {
             save(connection.settings().withNotificationRoundness(BarSettings.DEFAULT_ROUNDNESS)
-                    .withContinuousCorners(true));
+                    .withMediaRoundness(BarSettings.DEFAULT_ROUNDNESS).withContinuousCorners(true));
             render();
         }));
-        page.caption("These options work even when the iOS status bar is turned off. Cards already on "
-                + "screen update the next time they move or the shade reopens.");
+        page.caption("These options work even when the iOS status bar is turned off. The music card "
+                + "has its own roundness, in the shade and in Quick Settings. Cards on screen update "
+                + "right away.");
     }
 
     @Override
@@ -386,6 +396,11 @@ public final class SettingsActivity extends Activity {
                 + (value == BarSettings.DEFAULT_ROUNDNESS ? " (One UI maximum)" : "");
     }
 
+    private static String mediaText(int value) {
+        return value + "% of One UI's music card corners"
+                + (value == BarSettings.DEFAULT_ROUNDNESS ? " (default)" : "");
+    }
+
     private void save(BarSettings next) {
         if (applying || next.equals(connection.settings())) return;
         connection.save(next);
@@ -447,6 +462,8 @@ public final class SettingsActivity extends Activity {
         showIconScale();
         roundness.setProgress(current.notificationRoundness());
         roundnessLabel.setText(roundnessText(current.notificationRoundness()));
+        mediaRoundness.setProgress(current.mediaRoundness());
+        mediaLabel.setText(mediaText(current.mediaRoundness()));
         continuous.setChecked(current.continuousCorners());
         clockGap.setProgress(current.clockGap() - BarSettings.MIN_CLOCK_GAP);
         gapLabel.setText(gapText(current.clockGap()));

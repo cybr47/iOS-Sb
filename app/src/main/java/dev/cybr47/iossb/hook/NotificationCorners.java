@@ -3,67 +3,85 @@ package dev.cybr47.iossb.hook;
 import android.graphics.Canvas;
 import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.DrawableContainer;
+import android.graphics.drawable.DrawableWrapper;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 
 import dev.cybr47.iossb.core.BarSettings;
 import dev.cybr47.iossb.core.ContinuousCorners;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Notification card corners: "Change notification roundness" and iOS continuous corners.
+ * Notification and music card corners: "Notification roundness", "Music card roundness" and iOS
+ * continuous corners.
  *
  * <p>Verified in One UI 9 SystemUI:
  * <ul>
- * <li>{@code ExpandableOutlineView.calculateMaxRadius()} reads {@code dimen/notification_corner_radius}
- * (36 dp); roundness 0–1 multiplies it.</li>
  * <li>{@code ExpandableOutlineView.getRoundedRectPath(int, int, int, int, float, float, Path)}
- * builds the path behind both the view outline (shadow, {@code Outline.setPath}) and the
- * content clip ({@code getClipPath}).</li>
+ * builds the path behind both the view outline (shadow) and the content clip.</li>
  * <li>{@code NotificationBackgroundView.setRadius(float top, float bottom)} feeds the card
- * background, a {@code SeslRecoilDrawable} (LayerDrawable of GradientDrawables) drawn in
- * {@code onDraw}.</li>
- * <li>Under {@code NotiRune.NOTI_STYLE_ENR_WINDOW_BLUR} (on by default in One UI 9) the card
- * you actually see is the background view's own {@code View} background, a framework
- * {@code BackgroundBlurDrawable}: it fills the tint through {@code mRectPath} and hands a
- * rounded blur region to SurfaceFlinger. Its radius is independent of {@code setRadius}, which
- * is why earlier builds only reshaped the white pressed overlay ({@code SeslRecoilDrawable}).</li>
+ * background, a {@code SeslRecoilDrawable} (the white pressed overlay).</li>
+ * <li>Under {@code NotiRune.NOTI_STYLE_ENR_WINDOW_BLUR} the card you see is the background
+ * view's own {@code View} background, a framework {@code BackgroundBlurDrawable}: it fills the
+ * tint through {@code mRectPath} and hands a rounded blur region to SurfaceFlinger. Its radius
+ * is independent of {@code setRadius}.</li>
+ * <li>The music card in the shade is a notification row whose background view has
+ * {@code mediaPadding} set (1 px), so it takes the music card radius instead.</li>
+ * <li>Inside, the player sits in {@code QSMediaCornerRoundedView}, whose {@code draw} clips to
+ * {@code addRoundRect(mRect, mRadius)} when {@code mIsCornerRound} (Quick Settings), and whose
+ * full-size layers may carry their own rounded shape drawables.</li>
  * </ul>
- * The slider scales every radius. For continuous corners the outline path is replaced, and the
- * background is clipped to the same path while drawing; its circular radius is set slightly
- * smaller so only the continuous edge is visible. The blur's tint is drawn through the same
- * continuous path; its blur region can only be circular, so it uses {@link #BLUR_INSIDE} times
- * the radius, the smallest circular corner that stays inside the continuous one.
+ * Everything here runs inside draw passes, so the hooks keep per-view state, rebuild paths only
+ * when their inputs change and allocate nothing per frame. Settings changes re-apply the radii
+ * through {@link #settingsChanged}, so no restart is needed.
  */
 final class NotificationCorners {
     private static final String ROW = SamsungSymbols.SYS + "statusbar.notification.row.";
     private static final String BACKGROUND = ROW + "NotificationBackgroundView";
+    private static final String MEDIA_CORNERS = SamsungSymbols.SYS + "media.QSMediaCornerRoundedView";
+    private static final String BLUR = "com.android.internal.graphics.drawable.BackgroundBlurDrawable";
     /** Background radius under the clip; any value up to 1 keeps the circle outside the squircle. */
     private static final float UNDER_CLIP = 0.85f;
-    private static final String MEDIA_CORNERS = SamsungSymbols.SYS + "media.QSMediaCornerRoundedView";
-    private final Path mediaClip = new Path();
-    private static final String BLUR = "com.android.internal.graphics.drawable.BackgroundBlurDrawable";
     /**
      * Circular radius, relative to the continuous radius, whose rounded rectangle lies inside
      * the 60%-smoothed continuous one (solved numerically: 1.5600).
      */
     static final float BLUR_INSIDE = 1.56f;
+    /** Layers at least this share of the music card's size are treated as the card's own shape. */
+    private static final float FULL_SIZE = 0.8f;
 
     private final SystemUiRuntime runtime;
-    private final WeakHashMap<View, float[]> radii = new WeakHashMap<>();
+    /** Notification background view to its corner state. */
+    private final WeakHashMap<View, Card> cards = new WeakHashMap<>();
+    /** Pressed-overlay drawable to the background view that owns it. */
     private final WeakHashMap<Drawable, View> owners = new WeakHashMap<>();
-    private final Path clip = new Path();
-    private Field background, dontModify, blurPath, blurRadii;
-    private Class<?> blurType;
-    private Method blurSetRadii;
-    /** Blur drawable to the notification background view it belongs to. */
+    /** Blur drawable to the background view it belongs to. */
     private final WeakHashMap<Drawable, View> blurOwners = new WeakHashMap<>();
-    /** One UI's own blur radii (8 floats), kept so they can be restored when corners are reset. */
+    /** One UI's own blur radii (8 floats), restored when corners are reset. */
     private final WeakHashMap<Drawable, float[]> blurOriginal = new WeakHashMap<>();
-    private final java.util.Set<String> seen = new java.util.HashSet<>();
+    private final WeakHashMap<View, MediaCard> media = new WeakHashMap<>();
+
+    private Field background, dontModify, mediaPadding, backgroundNormal;
+    private Method setRadius;
+    private Class<?> blurType;
+    private Field blurPath;
+    private Field[] blurFields;
+    private Method blurSetRadii;
+    /** True while the module itself sets a blur radius, so the setter hook lets it through. */
+    private boolean settingBlur;
+    /** Bumped on every corner settings change; music cards rescan their layers when it moves. */
+    private int generation;
 
     NotificationCorners(SystemUiRuntime runtime) {
         this.runtime = runtime;
@@ -72,13 +90,15 @@ final class NotificationCorners {
     void install() throws ReflectiveOperationException {
         background = runtime.symbols.field(BACKGROUND, "mBackground");
         dontModify = runtime.symbols.field(BACKGROUND, "mDontModifyCorners");
+        mediaPadding = runtime.symbols.field(BACKGROUND, "mediaPadding");
+        backgroundNormal = runtime.symbols.field(ROW + "ActivatableNotificationView", "mBackgroundNormal");
+        setRadius = runtime.symbols.method(BACKGROUND, "setRadius", float.class, float.class);
 
         runtime.intercept(runtime.symbols.method(ROW + "ExpandableOutlineView", "getRoundedRectPath",
                 int.class, int.class, int.class, int.class, float.class, float.class, Path.class), chain -> {
-            BarSettings settings = active();
-            seen("outline path", settings);
-            if (settings == null) return chain.proceed();
-            float factor = settings.notificationRoundness() / 100f;
+            BarSettings settings = settings();
+            float factor = settings == null ? -1 : factor(settings, isMediaRow(chain.getThisObject()));
+            if (factor < 0) return chain.proceed();
             float top = (Float) chain.getArg(4) * factor, bottom = (Float) chain.getArg(5) * factor;
             if (!settings.continuousCorners()) {
                 return chain.proceed(new Object[] {chain.getArg(0), chain.getArg(1), chain.getArg(2),
@@ -90,19 +110,27 @@ final class NotificationCorners {
             return null;
         });
 
-        runtime.intercept(runtime.symbols.method(BACKGROUND, "setRadius", float.class, float.class), chain -> {
-            BarSettings settings = active();
+        runtime.intercept(setRadius, chain -> {
             View view = (View) chain.getThisObject();
-            seen("background radius", settings);
-            if (settings == null) {
-                radii.remove(view);
+            Card card = cards.get(view);
+            if (card == null) {
+                card = new Card();
+                cards.put(view, card);
+            }
+            card.askedTop = (Float) chain.getArg(0);
+            card.askedBottom = (Float) chain.getArg(1);
+            BarSettings settings = settings();
+            float factor = settings == null ? -1 : factor(settings, mediaPadding.getInt(view) > 0);
+            if (factor < 0) {
+                card.custom = false;
                 return chain.proceed();
             }
-            float factor = settings.notificationRoundness() / 100f;
-            float top = (Float) chain.getArg(0) * factor, bottom = (Float) chain.getArg(1) * factor;
-            radii.put(view, new float[] {top, bottom});
-            float drawn = settings.continuousCorners() ? UNDER_CLIP : 1f;
-            Object result = chain.proceed(new Object[] {top * drawn, bottom * drawn});
+            card.custom = true;
+            card.continuous = settings.continuousCorners();
+            card.top = card.askedTop * factor;
+            card.bottom = card.askedBottom * factor;
+            float drawn = card.continuous ? UNDER_CLIP : 1f;
+            Object result = chain.proceed(new Object[] {card.top * drawn, card.bottom * drawn});
             track(view);
             return result;
         });
@@ -117,18 +145,15 @@ final class NotificationCorners {
                 "draw", Canvas.class), chain -> {
             Drawable drawable = (Drawable) chain.getThisObject();
             View owner = owners.get(drawable);
-            if (owner == null) return chain.proceed();
-            BarSettings settings = active();
-            float[] corners = radii.get(owner);
-            if (settings == null || !settings.continuousCorners() || corners == null
+            Card card = owner == null ? null : cards.get(owner);
+            if (card == null || !card.custom || !card.continuous
                     || dontModify.getBoolean(owner) || background.get(owner) != drawable) {
                 return chain.proceed();
             }
-            seen("background clip", settings);
             Canvas canvas = (Canvas) chain.getArg(0);
             Rect bounds = drawable.getBounds();
-            ContinuousCorners.set(clip, bounds.left, bounds.top, bounds.right, bounds.bottom,
-                    corners[0], corners[1], ContinuousCorners.IOS_SMOOTHING);
+            Path clip = card.overlay.get(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                    card.top, card.bottom, true);
             int saved = canvas.save();
             try {
                 canvas.clipPath(clip);
@@ -137,6 +162,7 @@ final class NotificationCorners {
                 canvas.restoreToCount(saved);
             }
         });
+
         installBlur();
         try {
             installMedia();
@@ -147,11 +173,43 @@ final class NotificationCorners {
     }
 
     /**
-     * The music card (Samsung's media player, in the shade as a notification row and in Quick
-     * Settings) sits inside {@code QSMediaCornerRoundedView}. Its {@code draw} clips everything
-     * to {@code addRoundRect(mRect, mRadius)}, with {@code mRadius} read once from a dimen, so
-     * none of the notification hooks reach it. While custom corners are on, this clips to the
-     * scaled radius (continuous when enabled) instead and lets Samsung's draw skip its own clip.
+     * Re-applies corners after a settings change: Samsung only recomputes radii on its own
+     * events, so without this the cards would keep their old shape until they are rebuilt.
+     */
+    void settingsChanged(BarSettings before, BarSettings after) {
+        if (before != null && after != null && before.notificationRoundness() == after.notificationRoundness()
+                && before.mediaRoundness() == after.mediaRoundness()
+                && before.continuousCorners() == after.continuousCorners()) {
+            return;
+        }
+        generation++;
+        for (Map.Entry<View, Card> entry : new ArrayList<>(cards.entrySet())) {
+            View view = entry.getKey();
+            Card card = entry.getValue();
+            if (view == null || Float.isNaN(card.askedTop)) continue;
+            try {
+                setRadius.invoke(view, card.askedTop, card.askedBottom);
+            } catch (ReflectiveOperationException | RuntimeException error) {
+                runtime.problem("Unable to refresh notification corners", error);
+                return;
+            }
+            view.invalidate();
+            ViewParent parent = view.getParent();
+            if (parent instanceof View row) {
+                row.invalidateOutline();
+                row.invalidate();
+            }
+        }
+        for (View view : new ArrayList<>(media.keySet())) {
+            if (view != null) view.invalidate();
+        }
+    }
+
+    /**
+     * The music card's player view. In Quick Settings Samsung clips it to {@code mRadius}; this
+     * clips to the scaled radius (continuous when enabled) instead and lets Samsung's draw skip
+     * its own clip. In the shade the row's outline does the clipping. In both, full-size rounded
+     * shape layers inside the card are scaled too, so they cannot keep the stock radius.
      */
     private void installMedia() throws ReflectiveOperationException {
         Class<?> type = runtime.symbols.type(MEDIA_CORNERS);
@@ -161,11 +219,21 @@ final class NotificationCorners {
         Field rect = SamsungSymbols.field(type, "mRect");
         runtime.intercept(type.getDeclaredMethod("draw", Canvas.class), chain -> {
             View view = (View) chain.getThisObject();
-            BarSettings settings = active();
-            if (settings == null || !round.getBoolean(view)) return chain.proceed();
-            seen("music card clip", settings);
+            BarSettings settings = settings();
+            MediaCard card = media.get(view);
+            if (settings == null || !settings.customMediaCorners()) {
+                if (card != null) card.restore();
+                return chain.proceed();
+            }
+            if (card == null) {
+                card = new MediaCard();
+                media.put(view, card);
+            }
+            float factor = settings.mediaRoundness() / 100f;
+            card.sync(view, factor, generation);
+            if (!round.getBoolean(view)) return chain.proceed();
             // Same area Samsung clips: its clip bounds once set, otherwise the whole view.
-            android.graphics.RectF area = (android.graphics.RectF) rect.get(view);
+            RectF area = (RectF) rect.get(view);
             float left = 0, top = 0, right = view.getWidth(), bottom = view.getHeight();
             if (height.getInt(view) != 0 && area.height() != 0) {
                 left = area.left;
@@ -173,18 +241,13 @@ final class NotificationCorners {
                 right = area.right;
                 bottom = area.bottom;
             }
-            float r = radius.getInt(view) * settings.notificationRoundness() / 100f;
-            if (settings.continuousCorners()) {
-                ContinuousCorners.set(mediaClip, left, top, right, bottom, r, r, ContinuousCorners.IOS_SMOOTHING);
-            } else {
-                mediaClip.reset();
-                mediaClip.addRoundRect(left, top, right, bottom, r, r, Path.Direction.CW);
-            }
+            float r = radius.getInt(view) * factor;
+            Path clip = card.clip.get(left, top, right, bottom, r, r, settings.continuousCorners());
             Canvas canvas = (Canvas) chain.getArg(0);
             int saved = canvas.save();
             round.setBoolean(view, false);
             try {
-                canvas.clipPath(mediaClip);
+                canvas.clipPath(clip);
                 return chain.proceed();
             } finally {
                 round.setBoolean(view, true);
@@ -195,9 +258,9 @@ final class NotificationCorners {
 
     /**
      * Drives the radius of the blur behind each card. {@code NotificationBackgroundView.onDraw}
-     * positions the blur ({@code setBounds}), so it is the point where the card's radii are
-     * known and the blur can follow them. Samsung's own {@code setCornerRadius} calls on a
-     * tracked blur are redirected to the same radii.
+     * positions the blur, so it is where the card's radii are known and the blur can follow
+     * them; the radii are only pushed when they differ from what was last applied. Samsung's own
+     * {@code setCornerRadius} calls on a tracked blur are redirected to the same radii.
      */
     private void installBlur() throws ReflectiveOperationException {
         blurType = runtime.symbols.type(BLUR);
@@ -208,18 +271,16 @@ final class NotificationCorners {
         // Same order as the 8-argument setCornerRadius: TL, TR, BL, BR as x/y pairs.
         String[] names = {"mCornerRadiusTLX", "mCornerRadiusTLY", "mCornerRadiusTRX", "mCornerRadiusTRY",
                 "mCornerRadiusBLX", "mCornerRadiusBLY", "mCornerRadiusBRX", "mCornerRadiusBRY"};
-        Field[] radiusFields = new Field[names.length];
-        for (int i = 0; i < names.length; i++) radiusFields[i] = SamsungSymbols.field(blurType, names[i]);
-        blurFields = radiusFields;
+        blurFields = new Field[names.length];
+        for (int i = 0; i < names.length; i++) blurFields[i] = SamsungSymbols.field(blurType, names[i]);
 
         runtime.intercept(runtime.symbols.method(BACKGROUND, "onDraw", Canvas.class), chain -> {
             Object result = chain.proceed();
             View view = (View) chain.getThisObject();
             Drawable blur = view.getBackground();
             if (blur != null && blurType.isInstance(blur)) {
-                blurOwners.put(blur, view);
-                seen("blur radius", active());
-                applyBlur(blur);
+                if (blurOwners.get(blur) != view) blurOwners.put(blur, view);
+                syncBlur(blur, cards.get(view));
             }
             return result;
         });
@@ -228,92 +289,71 @@ final class NotificationCorners {
             if (!setter.getName().equals("setCornerRadius")) continue;
             int count = setter.getParameterCount();
             runtime.intercept(setter, chain -> {
+                if (settingBlur) return chain.proceed();
                 Drawable blur = (Drawable) chain.getThisObject();
-                float[] target = !settingBlur && blurOwners.containsKey(blur) ? blurTarget(blur) : null;
-                if (target == null) return chain.proceed();
+                View owner = blurOwners.get(blur);
+                Card card = owner == null ? null : cards.get(owner);
+                if (card == null || !card.custom) return chain.proceed();
                 // Remember what One UI asked for, in setter order, before overriding it.
                 float[] asked = new float[8];
                 for (int i = 0; i < 8; i++) {
                     asked[i] = (Float) chain.getArg(count == 1 ? 0 : count == 4 ? i / 2 : i);
                 }
                 blurOriginal.put(blur, asked);
-                Object[] args;
-                if (count == 1) {
-                    args = new Object[] {target[0]};
-                } else if (count == 4) {
-                    args = new Object[] {target[0], target[2], target[4], target[6]};
-                } else {
-                    args = new Object[8];
-                    for (int i = 0; i < 8; i++) args[i] = target[i];
-                }
-                // The 1- and 4-argument setters call the 8-argument one; let that pass through.
-                settingBlur = true;
-                try {
-                    return chain.proceed(args);
-                } finally {
-                    settingBlur = false;
-                }
+                card.blurApplied = false;
+                syncBlur(blur, card);
+                return null;
             });
         }
 
         runtime.intercept(blurType.getDeclaredMethod("draw", Canvas.class), chain -> {
             Drawable blur = (Drawable) chain.getThisObject();
             View owner = blurOwners.get(blur);
-            BarSettings settings = owner == null ? null : active();
-            float[] corners = owner == null ? null : radii.get(owner);
-            if (settings == null || !settings.continuousCorners() || corners == null) return chain.proceed();
-            seen("blur clip", settings);
+            Card card = owner == null ? null : cards.get(owner);
+            if (card == null || !card.custom || !card.continuous) return chain.proceed();
             // The tint is filled through mRectPath; give it the continuous outline.
             Rect bounds = blur.getBounds();
-            Path path = (Path) blurPath.get(blur);
-            ContinuousCorners.set(path, bounds.left, bounds.top, bounds.right, bounds.bottom,
-                    corners[0], corners[1], ContinuousCorners.IOS_SMOOTHING);
+            ((Path) blurPath.get(blur)).set(card.tint.get(bounds.left, bounds.top, bounds.right, bounds.bottom,
+                    card.top, card.bottom, true));
             return chain.proceed();
         });
     }
 
-    private Field[] blurFields;
-    /** True while the module itself sets a blur radius, so the setter hook lets it through. */
-    private boolean settingBlur;
-
-    /**
-     * Radii the blur should have now (8 values: TL, TR, BL, BR as x/y pairs, the setter's
-     * order), or null to leave One UI's values.
-     */
-    private float[] blurTarget(Drawable blur) {
-        View owner = blurOwners.get(blur);
-        BarSettings settings = active();
-        float[] corners = owner == null ? null : radii.get(owner);
-        if (settings == null || corners == null) return null;
-        float top = corners[0], bottom = corners[1];
-        if (settings.continuousCorners()) {
+    /** Pushes the card's radii to its blur, or restores One UI's once custom corners are off. */
+    private void syncBlur(Drawable blur, Card card) throws ReflectiveOperationException {
+        if (card == null || !card.custom) {
+            float[] original = blurOriginal.remove(blur);
+            if (original != null) {
+                setBlurRadii(blur, original[0], original[1], original[2], original[3],
+                        original[4], original[5], original[6], original[7]);
+            }
+            if (card != null) card.blurApplied = false;
+            return;
+        }
+        float top = card.top, bottom = card.bottom;
+        if (card.continuous) {
             Rect bounds = blur.getBounds();
             float budget = Math.min(bounds.width(), bounds.height()) / 2f;
             top = Math.min(top * BLUR_INSIDE, budget);
             bottom = Math.min(bottom * BLUR_INSIDE, budget);
         }
-        return new float[] {top, top, top, top, bottom, bottom, bottom, bottom};
-    }
-
-    /** Pushes the card's radii to its blur, or restores One UI's once custom corners are off. */
-    private void applyBlur(Drawable blur) throws ReflectiveOperationException {
-        float[] target = blurTarget(blur);
-        if (target == null) {
-            float[] original = blurOriginal.remove(blur);
-            if (original != null) setBlurRadii(blur, original);
-            return;
+        if (card.blurApplied && card.blurTop == top && card.blurBottom == bottom) return;
+        if (!blurOriginal.containsKey(blur)) {
+            float[] original = new float[8];
+            for (int i = 0; i < 8; i++) original[i] = blurFields[i].getFloat(blur);
+            blurOriginal.put(blur, original);
         }
-        float[] current = new float[8];
-        for (int i = 0; i < 8; i++) current[i] = blurFields[i].getFloat(blur);
-        if (java.util.Arrays.equals(current, target)) return;
-        blurOriginal.putIfAbsent(blur, current);
-        setBlurRadii(blur, target);
+        setBlurRadii(blur, top, top, top, top, bottom, bottom, bottom, bottom);
+        card.blurTop = top;
+        card.blurBottom = bottom;
+        card.blurApplied = true;
     }
 
-    private void setBlurRadii(Drawable blur, float[] radii) throws ReflectiveOperationException {
+    private void setBlurRadii(Drawable blur, float tlx, float tly, float trx, float try_, float blx, float bly,
+                              float brx, float bry) throws ReflectiveOperationException {
         settingBlur = true;
         try {
-            blurSetRadii.invoke(blur, radii[0], radii[1], radii[2], radii[3], radii[4], radii[5], radii[6], radii[7]);
+            blurSetRadii.invoke(blur, tlx, tly, trx, try_, blx, bly, brx, bry);
         } finally {
             settingBlur = false;
         }
@@ -323,7 +363,7 @@ final class NotificationCorners {
      * ART had compiled these Samsung methods with the hooked ones inlined, so the hooks never ran
      * (first device test). Deoptimizing the callers routes calls through the hooks again.
      */
-    void deoptimizeCallers() {
+    private void deoptimizeCallers() {
         String[][] callers = {
                 {ROW + "ExpandableOutlineView", "getClipPath"},
                 {ROW + "ExpandableOutlineView", "drawChild"},
@@ -336,39 +376,175 @@ final class NotificationCorners {
                 {BACKGROUND, "setRadius"},
                 {BACKGROUND, "setCustomBackground"},
         };
-        int done = 0;
-        StringBuilder missed = new StringBuilder();
         for (String[] caller : callers) {
             try {
-                int count = runtime.deoptimize(caller[0], caller[1]);
-                done += count;
-                if (count == 0) missed.append(' ').append(caller[1]);
-            } catch (ClassNotFoundException | RuntimeException | LinkageError error) {
-                missed.append(' ').append(caller[1]).append('!');
+                runtime.deoptimize(caller[0], caller[1]);
+            } catch (ClassNotFoundException | RuntimeException | LinkageError ignored) {
+                // A missing caller only means that path keeps One UI's corners.
             }
-        }
-        runtime.note("Notification corners: hooks installed, " + done + " callers deoptimized"
-                + (missed.length() == 0 ? "" : ", not deoptimized:" + missed));
-    }
-
-    /** Logs once per hook when it first runs, so device logs show which paths are live. */
-    private void seen(String hook, BarSettings settings) {
-        if (seen.add(hook)) {
-            runtime.note("Notification corners: " + hook + " hook running ("
-                    + (settings == null ? "One UI default" : settings.notificationRoundness() + "%, continuous "
-                    + settings.continuousCorners()) + ")");
         }
     }
 
     /** Remembers which drawable belongs to which card so the draw hook ignores other recoil drawables. */
     private void track(View view) throws IllegalAccessException {
-        if (background.get(view) instanceof Drawable drawable) owners.put(drawable, view);
+        if (background.get(view) instanceof Drawable drawable && owners.get(drawable) != view) {
+            owners.put(drawable, view);
+        }
     }
 
-    /** Settings when custom corners apply, otherwise null (One UI's corners untouched). */
-    private BarSettings active() {
-        if (!runtime.configured()) return null;
-        BarSettings settings = runtime.settings();
-        return settings.customCorners() ? settings : null;
+    /** True for the shade's music card row (its background view is inset by {@code mediaPadding}). */
+    private boolean isMediaRow(Object view) throws IllegalAccessException {
+        if (!backgroundNormal.getDeclaringClass().isInstance(view)) return false;
+        Object normal = backgroundNormal.get(view);
+        return normal != null && mediaPadding.getInt(normal) > 0;
+    }
+
+    /** Radius multiplier for a card, or -1 to leave One UI's corners. */
+    private static float factor(BarSettings settings, boolean media) {
+        if (media) return settings.customMediaCorners() ? settings.mediaRoundness() / 100f : -1;
+        return settings.customCorners() ? settings.notificationRoundness() / 100f : -1;
+    }
+
+    /** The user's settings once Remote Preferences are connected, otherwise null (One UI's corners). */
+    private BarSettings settings() {
+        return runtime.configured() ? runtime.settings() : null;
+    }
+
+    /** Corner state of one notification background view. */
+    private static final class Card {
+        float askedTop = Float.NaN, askedBottom = Float.NaN, top, bottom, blurTop, blurBottom;
+        boolean custom, continuous, blurApplied;
+        final CornerPath overlay = new CornerPath(), tint = new CornerPath();
+    }
+
+    /** A rounded rectangle path rebuilt only when its inputs change. */
+    private static final class CornerPath {
+        private final Path path = new Path();
+        private float left, top, right, bottom, topRadius, bottomRadius;
+        private boolean continuous, valid;
+
+        Path get(float left, float top, float right, float bottom, float topRadius, float bottomRadius,
+                 boolean continuous) {
+            if (valid && left == this.left && top == this.top && right == this.right && bottom == this.bottom
+                    && topRadius == this.topRadius && bottomRadius == this.bottomRadius
+                    && continuous == this.continuous) {
+                return path;
+            }
+            this.left = left;
+            this.top = top;
+            this.right = right;
+            this.bottom = bottom;
+            this.topRadius = topRadius;
+            this.bottomRadius = bottomRadius;
+            this.continuous = continuous;
+            valid = true;
+            if (continuous) {
+                ContinuousCorners.set(path, left, top, right, bottom, topRadius, bottomRadius,
+                        ContinuousCorners.IOS_SMOOTHING);
+            } else {
+                path.reset();
+                float t = Math.max(0, topRadius), b = Math.max(0, bottomRadius);
+                RADII[0] = RADII[1] = RADII[2] = RADII[3] = t;
+                RADII[4] = RADII[5] = RADII[6] = RADII[7] = b;
+                path.addRoundRect(left, top, right, bottom, RADII, Path.Direction.CW);
+            }
+            return path;
+        }
+
+        // Main thread only.
+        private static final float[] RADII = new float[8];
+    }
+
+    /**
+     * Music card state: its clip path, and the full-size rounded shape layers inside it whose
+     * radius was scaled (with One UI's values, to restore them).
+     */
+    private static final class MediaCard {
+        final CornerPath clip = new CornerPath();
+        private final WeakHashMap<GradientDrawable, float[]> shapes = new WeakHashMap<>();
+        /** Views scanned last time and the backgrounds they had, to notice a replaced layer. */
+        private final ArrayList<View> layers = new ArrayList<>();
+        private final ArrayList<Drawable> layerBackgrounds = new ArrayList<>();
+        private int generation = -1, width, height;
+        private float factor = 1f;
+
+        /** Rescans and scales the layers when settings, size or a layer's background changed. */
+        void sync(View root, float factor, int generation) {
+            if (generation == this.generation && root.getWidth() == width && root.getHeight() == height
+                    && layersUnchanged()) {
+                return;
+            }
+            this.generation = generation;
+            this.factor = factor;
+            width = root.getWidth();
+            height = root.getHeight();
+            layers.clear();
+            layerBackgrounds.clear();
+            if (width > 0 && height > 0 && root instanceof ViewGroup group) scan(group);
+        }
+
+        private boolean layersUnchanged() {
+            for (int i = 0; i < layers.size(); i++) {
+                if (layers.get(i).getBackground() != layerBackgrounds.get(i)) return false;
+            }
+            return true;
+        }
+
+        private void scan(ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                if (child.getWidth() < width * FULL_SIZE || child.getHeight() < height * FULL_SIZE) continue;
+                layers.add(child);
+                layerBackgrounds.add(child.getBackground());
+                scale(child.getBackground());
+                scale(child.getForeground());
+                if (child instanceof ViewGroup inner) scan(inner);
+            }
+        }
+
+        private void scale(Drawable drawable) {
+            if (drawable == null) return;
+            if (drawable instanceof GradientDrawable shape) {
+                float[] original = shapes.get(shape);
+                if (original == null) {
+                    shape.mutate();
+                    float[] radii = shape.getCornerRadii();
+                    original = radii != null ? radii : new float[] {shape.getCornerRadius()};
+                    boolean rounded = false;
+                    for (float value : original) rounded |= value > 0;
+                    if (!rounded) return;
+                    shapes.put(shape, original);
+                }
+                apply(shape, original, factor);
+            } else if (drawable instanceof LayerDrawable layer) {
+                for (int i = 0; i < layer.getNumberOfLayers(); i++) scale(layer.getDrawable(i));
+            } else if (drawable instanceof DrawableWrapper wrapper) {
+                scale(wrapper.getDrawable());
+            } else if (drawable instanceof DrawableContainer container) {
+                scale(container.getCurrent());
+            }
+        }
+
+        /** Puts every scaled layer back to One UI's radius. */
+        void restore() {
+            if (shapes.isEmpty() && generation == -1) return;
+            for (Map.Entry<GradientDrawable, float[]> entry : shapes.entrySet()) {
+                if (entry.getKey() != null) apply(entry.getKey(), entry.getValue(), 1f);
+            }
+            shapes.clear();
+            layers.clear();
+            layerBackgrounds.clear();
+            generation = -1;
+        }
+
+        private static void apply(GradientDrawable shape, float[] original, float factor) {
+            if (original.length == 1) {
+                shape.setCornerRadius(original[0] * factor);
+                return;
+            }
+            float[] radii = new float[original.length];
+            for (int i = 0; i < radii.length; i++) radii[i] = original[i] * factor;
+            shape.setCornerRadii(radii);
+        }
     }
 }

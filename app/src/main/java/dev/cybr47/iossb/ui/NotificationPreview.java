@@ -12,7 +12,7 @@ import dev.cybr47.iossb.core.BarSettings;
 import dev.cybr47.iossb.core.ContinuousCorners;
 
 /**
- * Preview of notification cards with the chosen roundness. Uses the same
+ * Preview of a notification card and the music card with the chosen roundness. Uses the same
  * {@link ContinuousCorners} path as the System UI hook, on One UI 9's 36 dp maximum radius.
  */
 final class NotificationPreview extends View {
@@ -51,22 +51,45 @@ final class NotificationPreview extends View {
     protected void onDraw(Canvas canvas) {
         float d = getResources().getDisplayMetrics().density;
         float radius = ONE_UI_MAX_RADIUS_DP * d * settings.notificationRoundness() / 100f;
+        float music = ONE_UI_MAX_RADIUS_DP * d * settings.mediaRoundness() / 100f;
         canvas.drawRoundRect(0, 0, getWidth(), getHeight(), 14 * d, 14 * d, wallpaper);
         float margin = 14 * d, y = 16 * d;
-        // A short card (pill-height) and a taller expanded card.
-        y = drawCard(canvas, margin, y, getWidth() - margin, 64 * d, radius, d) + 10 * d;
-        drawCard(canvas, margin, y, getWidth() - margin, 112 * d, radius, d);
+        // The music card on top, as in the shade, then a notification.
+        y = drawMusic(canvas, margin, y, getWidth() - margin, 112 * d, music, d) + 10 * d;
+        drawCard(canvas, margin, y, getWidth() - margin, 64 * d, radius, d);
     }
 
-    private float drawCard(Canvas canvas, float left, float top, float right, float height, float radius, float d) {
+    private float drawMusic(Canvas canvas, float left, float top, float right, float height, float radius, float d) {
         float bottom = top + height;
+        shape(left, top, right, bottom, radius);
+        canvas.drawPath(path, card);
+        // Artwork, title lines, progress bar and controls.
+        canvas.drawRoundRect(left + 18 * d, top + 16 * d, left + 62 * d, top + 60 * d, 8 * d, 8 * d, line);
+        canvas.drawRoundRect(left + 74 * d, top + 26 * d, left + 74 * d + (right - left) * .4f, top + 32 * d,
+                3 * d, 3 * d, line);
+        canvas.drawRoundRect(left + 74 * d, top + 42 * d, left + 74 * d + (right - left) * .25f, top + 48 * d,
+                3 * d, 3 * d, line);
+        canvas.drawRoundRect(left + 18 * d, top + 76 * d, right - 18 * d, top + 80 * d, 2 * d, 2 * d, line);
+        float cx = (left + right) / 2f, cy = top + 96 * d;
+        canvas.drawCircle(cx - 40 * d, cy, 5 * d, line);
+        canvas.drawCircle(cx, cy, 8 * d, line);
+        canvas.drawCircle(cx + 40 * d, cy, 5 * d, line);
+        return bottom;
+    }
+
+    private void shape(float left, float top, float right, float bottom, float radius) {
         if (settings.continuousCorners()) {
             ContinuousCorners.set(path, left, top, right, bottom, radius, radius, ContinuousCorners.IOS_SMOOTHING);
         } else {
             path.reset();
-            float r = Math.min(radius, height / 2f);
+            float r = Math.min(radius, (bottom - top) / 2f);
             path.addRoundRect(left, top, right, bottom, r, r, Path.Direction.CW);
         }
+    }
+
+    private float drawCard(Canvas canvas, float left, float top, float right, float height, float radius, float d) {
+        float bottom = top + height;
+        shape(left, top, right, bottom, radius);
         canvas.drawPath(path, card);
         // Icon and text placeholders.
         float cy = top + 32 * d;
