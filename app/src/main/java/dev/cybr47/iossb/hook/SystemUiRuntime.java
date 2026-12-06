@@ -295,6 +295,23 @@ final class SystemUiRuntime {
         }
     }
 
+    /**
+     * Makes ART stop running compiled code for every method of {@code className} named
+     * {@code name}. Needed where Samsung's small final methods were inlined into these callers
+     * during compilation, which otherwise bypasses hooks on the inlined method.
+     */
+    int deoptimize(String className, String name) throws ClassNotFoundException {
+        int count = 0;
+        for (var method : symbols.type(className).getDeclaredMethods()) {
+            if (method.getName().equals(name) && module.deoptimize(method)) count++;
+        }
+        return count;
+    }
+
+    void note(String message) {
+        module.diagnostic(message, null);
+    }
+
     /** Replaces or wraps a method. Errors restore the original call (PROTECTIVE mode). */
     void intercept(Executable method, XposedInterface.Hooker hooker) {
         module.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(hooker);

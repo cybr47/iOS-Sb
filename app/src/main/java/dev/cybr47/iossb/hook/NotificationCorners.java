@@ -41,6 +41,7 @@ final class NotificationCorners {
     private final WeakHashMap<Drawable, View> owners = new WeakHashMap<>();
     private final Path clip = new Path();
     private Field background, dontModify;
+    private final java.util.Set<String> seen = new java.util.HashSet<>();
 
     NotificationCorners(SystemUiRuntime runtime) {
         this.runtime = runtime;
@@ -53,6 +54,7 @@ final class NotificationCorners {
         runtime.intercept(runtime.symbols.method(ROW + "ExpandableOutlineView", "getRoundedRectPath",
                 int.class, int.class, int.class, int.class, float.class, float.class, Path.class), chain -> {
             BarSettings settings = active();
+            seen("outline path", settings);
             if (settings == null) return chain.proceed();
             float factor = settings.notificationRoundness() / 100f;
             float top = (Float) chain.getArg(4) * factor, bottom = (Float) chain.getArg(5) * factor;
@@ -69,6 +71,7 @@ final class NotificationCorners {
         runtime.intercept(runtime.symbols.method(BACKGROUND, "setRadius", float.class, float.class), chain -> {
             BarSettings settings = active();
             View view = (View) chain.getThisObject();
+            seen("background radius", settings);
             if (settings == null) {
                 radii.remove(view);
                 return chain.proceed();
@@ -99,6 +102,7 @@ final class NotificationCorners {
                     || dontModify.getBoolean(owner) || background.get(owner) != drawable) {
                 return chain.proceed();
             }
+            seen("background clip", settings);
             Canvas canvas = (Canvas) chain.getArg(0);
             Rect bounds = drawable.getBounds();
             ContinuousCorners.set(clip, bounds.left, bounds.top, bounds.right, bounds.bottom,
@@ -111,6 +115,48 @@ final class NotificationCorners {
                 canvas.restoreToCount(saved);
             }
         });
+        deoptimizeCallers();
+    }
+
+    /**
+     * ART had compiled these Samsung methods with the hooked ones inlined, so the hooks never ran
+     * (first device test). Deoptimizing the callers routes calls through the hooks again.
+     */
+    void deoptimizeCallers() {
+        String[][] callers = {
+                {ROW + "ExpandableOutlineView", "getClipPath"},
+                {ROW + "ExpandableOutlineView", "drawChild"},
+                {ROW + "ExpandableOutlineView$1", "getOutline"},
+                {ROW + "ExpandableNotificationRow", "getCustomClipPath"},
+                {ROW + "ActivatableNotificationView", "applyRoundnessAndInvalidate"},
+                {ROW + "ExpandableNotificationRow", "applyRoundnessAndInvalidate"},
+                {SamsungSymbols.SYS + "statusbar.notification.NotificationTransitionAnimatorController", "applyParams"},
+                {BACKGROUND, "onDraw"},
+                {BACKGROUND, "setRadius"},
+                {BACKGROUND, "setCustomBackground"},
+        };
+        int done = 0;
+        StringBuilder missed = new StringBuilder();
+        for (String[] caller : callers) {
+            try {
+                int count = runtime.deoptimize(caller[0], caller[1]);
+                done += count;
+                if (count == 0) missed.append(' ').append(caller[1]);
+            } catch (ClassNotFoundException | RuntimeException | LinkageError error) {
+                missed.append(' ').append(caller[1]).append('!');
+            }
+        }
+        runtime.note("Notification corners: hooks installed, " + done + " callers deoptimized"
+                + (missed.length() == 0 ? "" : ", not deoptimized:" + missed));
+    }
+
+    /** Logs once per hook when it first runs, so device logs show which paths are live. */
+    private void seen(String hook, BarSettings settings) {
+        if (seen.add(hook)) {
+            runtime.note("Notification corners: " + hook + " hook running ("
+                    + (settings == null ? "One UI default" : settings.notificationRoundness() + "%, continuous "
+                    + settings.continuousCorners()) + ")");
+        }
     }
 
     /** Remembers which drawable belongs to which card so the draw hook ignores other recoil drawables. */
