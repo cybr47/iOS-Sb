@@ -22,7 +22,7 @@ Cellular reception, registration and network type come from Android's subscriber
 
 | Icon | Source |
 | --- | --- |
-| Mobile signal | Iconify "iOS" signal pack, `SGIC18/res/drawable/ic_mobile_*_4_bar.xml`: 4-unit round strokes at x = 3, 9, 15, 21 on a 25-unit grid, from y = 21 up to 15, 12, 7.5, 4.5. Unlit bars are full height at 30% opacity, matching iOS. |
+| Mobile signal, airplane mode | Owner-supplied VectorDrawables `px_ic_mobile_N_4_bar_26` and `px_stat_sys_airplane_mode_26`, path data and group transforms copied unchanged (`PxVectors`). Unlit bars use the source's 25% alpha. Samsung's `airplane` slot is ignored while the module is active and the glyph is drawn first in the cluster. |
 | Battery | Iconify `LandscapeBatteryiOS15` and `battery_configs.xml` (`config_landscapeBattery*iOS15`): 24 x 12 perimeter with right terminal, fill mask, bolt. Colours `#34C759` charging, `#FFCC0A` power saving, `#FF3B30` at 20% or less. Percentage is drawn as text to the left. |
 | Wi-Fi | Iconify has no iOS Wi-Fi pack; the module's earlier three-segment iOS fan is kept. |
 

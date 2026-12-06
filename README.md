@@ -1,6 +1,6 @@
 # Classic Status Bar
 
-A standalone LSPosed module for the Galaxy S25 **SM-S931B** running Samsung One UI 9.0 on Android 17. It keeps Samsung's status bar layout and swaps the connectivity and battery icons for iOS-style ones taken from [Iconify](https://github.com/Mahmud0808/Iconify). The configuration app appears in the launcher.
+A standalone LSPosed module for the Galaxy S25 **SM-S931B** running Samsung One UI 9.0 on Android 17. It keeps Samsung's status bar layout and swaps the connectivity, airplane mode and battery icons for iOS-style ones (battery from [Iconify](https://github.com/Mahmud0808/Iconify)). The configuration app appears in the launcher.
 
 | Bar | Left | Right |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ The app keeps pending edits in private storage and syncs over LSPosed Remote Pre
 
 Turn off **Enable iOS status bar** to restore Samsung's icons. If the app or framework service is unavailable, disable **Classic Status Bar** in LSPosed Manager and reboot. LSPosed activation, module updates and removal require a fresh System UI process.
 
-How it works: the module asks Samsung's `StatusIconContainer` to ignore the `wifi` and `mobile` slots (the same mechanism One UI uses for privacy icons), adds one icon view before the battery, and sets Samsung's Compose battery to `GONE`. Everything else, including VoLTE, airplane mode, alarms, NFC and privacy indicators, stays native.
+How it works: the module asks Samsung's `StatusIconContainer` to ignore the `wifi`, `mobile` and `airplane` slots (the same mechanism One UI uses for privacy icons), adds one icon view before the battery, and sets Samsung's Compose battery to `GONE`. Everything else, including VoLTE, alarms, NFC and privacy indicators, stays native.
 
 | Module | Compatibility |
 | --- | --- |

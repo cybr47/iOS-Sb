@@ -2,21 +2,21 @@ package dev.cybr47.iossb.core;
 
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
 
+import java.util.List;
+
 /**
  * Canvas renderings of the status icons.
  *
  * <ul>
- * <li>Mobile signal: geometry of Iconify's "iOS" signal icon pack
- * ({@code assets/CompileOnDemand/com.android.systemui/SGIC18/res/drawable/ic_mobile_*_4_bar.xml}):
- * four round-capped 4-unit strokes on a 25-unit grid at x = 3, 9, 15, 21, rising from y = 21
- * to 15, 12, 7.5 and 4.5. Unlit bars are drawn full height at reduced opacity (iOS behaviour)
- * rather than as Iconify's bottom dots.</li>
+ * <li>Mobile signal and airplane mode: owner-supplied VectorDrawables (see {@link PxVectors}).
+ * Unlit signal bars are drawn at the source's 25% fill alpha.</li>
  * <li>Battery: Iconify's {@code LandscapeBatteryiOS15} paths from {@code battery_configs.xml}
  * (perimeter, fill mask and bolt on a 24 x 12 grid) and its colours: green while charging,
  * yellow in power saving and red at 20% or less. The terminal points right.</li>
@@ -27,11 +27,43 @@ import android.graphics.RectF;
  * Iconify is Copyright (C) Mahmud0808 and contributors, GPL-3.0. See NOTICE.md.
  */
 public final class IosGlyphs {
-    // Signal, in Iconify grid units after removing the 1 x 2.5 unit margin around the caps.
-    private static final float SIGNAL_W = 22f, SIGNAL_H = 20.5f;
-    private static final float[] SIGNAL_X = {3f, 9f, 15f, 21f};
-    private static final float[] SIGNAL_TOP = {15f, 12f, 7.5f, 4.5f};
-    private static final float SIGNAL_BOTTOM = 21f, SIGNAL_STROKE = 4f;
+    // Signal and airplane: owner-supplied vectors (PxVectors), cropped to their drawn bounds.
+    private static final Path[] SIGNAL = new Path[4];
+    private static final RectF SIGNAL_BOUNDS = new RectF();
+    private static final Path AIRPLANE = new Path();
+    private static final RectF AIRPLANE_BOUNDS = new RectF();
+
+    static {
+        Matrix matrix = new Matrix();
+        matrix.setScale(PxVectors.SIGNAL_SCALE_X, PxVectors.SIGNAL_SCALE_Y);
+        matrix.postTranslate(PxVectors.SIGNAL_TRANSLATE_X, PxVectors.SIGNAL_TRANSLATE_Y);
+        List<Path> bars = SvgPath.subpaths(PxVectors.SIGNAL_BARS);
+        if (bars.size() != SIGNAL.length) throw new IllegalStateException("Expected four signal bars");
+        RectF bounds = new RectF();
+        for (Path bar : bars) bar.transform(matrix);
+        // Order the bars left to right, shortest first.
+        bars.sort((a, b) -> {
+            RectF ra = new RectF(), rb = new RectF();
+            a.computeBounds(ra, true);
+            b.computeBounds(rb, true);
+            return Float.compare(ra.left, rb.left);
+        });
+        for (int i = 0; i < SIGNAL.length; i++) {
+            SIGNAL[i] = bars.get(i);
+            SIGNAL[i].computeBounds(bounds, true);
+            if (i == 0) SIGNAL_BOUNDS.set(bounds);
+            else SIGNAL_BOUNDS.union(bounds);
+        }
+        for (Path bar : SIGNAL) bar.offset(-SIGNAL_BOUNDS.left, -SIGNAL_BOUNDS.top);
+        SIGNAL_BOUNDS.offsetTo(0, 0);
+
+        matrix.setScale(PxVectors.AIRPLANE_SCALE, PxVectors.AIRPLANE_SCALE);
+        matrix.postTranslate(PxVectors.AIRPLANE_TRANSLATE_X, PxVectors.AIRPLANE_TRANSLATE_Y);
+        for (Path part : SvgPath.subpaths(PxVectors.AIRPLANE)) AIRPLANE.addPath(part, matrix);
+        AIRPLANE.computeBounds(AIRPLANE_BOUNDS, true);
+        AIRPLANE.offset(-AIRPLANE_BOUNDS.left, -AIRPLANE_BOUNDS.top);
+        AIRPLANE_BOUNDS.offsetTo(0, 0);
+    }
 
     // Battery, Iconify iOS 15 grid.
     private static final float BATTERY_LEFT = .97f, BATTERY_TOP = .78f;
@@ -60,7 +92,22 @@ public final class IosGlyphs {
     }
 
     public static float signalWidth(float height) {
-        return height * SIGNAL_W / SIGNAL_H;
+        return height * SIGNAL_BOUNDS.width() / SIGNAL_BOUNDS.height();
+    }
+
+    public static float airplaneWidth(float height) {
+        return height * AIRPLANE_BOUNDS.width() / AIRPLANE_BOUNDS.height();
+    }
+
+    public void airplane(Canvas canvas, float left, float centerY, float height, int tint) {
+        float scale = height / AIRPLANE_BOUNDS.height();
+        canvas.save();
+        canvas.translate(left, centerY - height / 2f);
+        canvas.scale(scale, scale);
+        paint.setStyle(Paint.Style.FILL);
+        color(tint, 1f);
+        canvas.drawPath(AIRPLANE, paint);
+        canvas.restore();
     }
 
     public static float wifiWidth(float height) {
@@ -72,23 +119,15 @@ public final class IosGlyphs {
     }
 
     public void signal(Canvas canvas, float left, float centerY, float height, int tint, int bars) {
-        float scale = height / SIGNAL_H;
+        float scale = height / SIGNAL_BOUNDS.height();
         canvas.save();
         canvas.translate(left, centerY - height / 2f);
         canvas.scale(scale, scale);
-        canvas.translate(-1f, -2.5f);
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setStrokeWidth(SIGNAL_STROKE);
-        for (int i = 0; i < SIGNAL_X.length; i++) {
-            boolean lit = i < bars;
-            color(tint, lit ? 1f : UNLIT_OPACITY);
-            float x = SIGNAL_X[i];
-            // Unlit bars keep their full height at reduced opacity, as on iOS.
-            canvas.drawLine(x, SIGNAL_BOTTOM, x, SIGNAL_TOP[i], paint);
-        }
         paint.setStyle(Paint.Style.FILL);
-        paint.setStrokeCap(Paint.Cap.BUTT);
+        for (int i = 0; i < SIGNAL.length; i++) {
+            color(tint, i < bars ? 1f : PxVectors.SIGNAL_UNLIT_ALPHA);
+            canvas.drawPath(SIGNAL[i], paint);
+        }
         canvas.restore();
     }
 

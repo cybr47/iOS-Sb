@@ -30,9 +30,9 @@ public final class IosCluster extends View {
     private BarSettings settings = BarSettings.DEFAULT;
     private BarState state;
     private int tint = Color.WHITE;
-    private boolean cellular, wifi;
+    private boolean airplane, cellular, wifi;
     private String network = "", percent = "";
-    private float signalH, wifiH, batteryH, percentSize, networkSize, contentWidth;
+    private float signalH, airplaneH, wifiH, batteryH, percentSize, networkSize, contentWidth;
 
     public IosCluster(Context context, boolean panel) {
         super(context);
@@ -74,7 +74,8 @@ public final class IosCluster extends View {
     }
 
     private void dimensions() {
-        signalH = dp(10.6f);
+        signalH = dp(11.6f);
+        airplaneH = dp(11.6f);
         wifiH = dp(10.6f);
         batteryH = dp(11.6f);
         percentSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12.5f,
@@ -84,6 +85,7 @@ public final class IosCluster extends View {
     private void update() {
         if (state == null) return;
         BarState.Radio radio = state.radio();
+        airplane = radio.airplane();
         cellular = radio.showsCellular(panel);
         wifi = radio.wifi();
         network = radio.mobileText(panel, settings.networkType());
@@ -91,7 +93,8 @@ public final class IosCluster extends View {
         percent = settings.batteryPercent().shows(panel) ? state.battery().level() + "%" : "";
 
         float width = 0;
-        if (cellular) width += IosGlyphs.signalWidth(signalH);
+        if (airplane) width += IosGlyphs.airplaneWidth(airplaneH);
+        if (cellular) width += (width > 0 ? dp(4) : 0) + IosGlyphs.signalWidth(signalH);
         if (!network.isEmpty()) width += (width > 0 ? dp(3) : 0) + measure(network, networkSize, semibold);
         if (wifi) {
             width += (width > 0 ? dp(4) : 0) + IosGlyphs.wifiWidth(wifiH);
@@ -104,6 +107,7 @@ public final class IosCluster extends View {
         contentWidth = width;
 
         StringBuilder description = new StringBuilder();
+        if (airplane) description.append("Airplane mode. ");
         if (cellular) description.append("Mobile signal ").append(radio.displayedCellBars()).append(" of 4 bars. ");
         if (!network.isEmpty()) description.append(network).append(". ");
         if (wifi) description.append("Wi-Fi ").append(radio.wifiBars()).append(" of 3 bars. ");
@@ -130,7 +134,13 @@ public final class IosCluster extends View {
         float y = getHeight() / 2f;
         float x = getPaddingLeft();
         boolean any = false;
+        if (airplane) {
+            glyphs.airplane(canvas, x, y, airplaneH, tint);
+            x += IosGlyphs.airplaneWidth(airplaneH);
+            any = true;
+        }
         if (cellular) {
+            if (any) x += dp(4);
             glyphs.signal(canvas, x, y, signalH, tint, radio.displayedCellBars());
             x += IosGlyphs.signalWidth(signalH);
             any = true;

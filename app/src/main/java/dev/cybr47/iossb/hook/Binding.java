@@ -16,7 +16,7 @@ import java.util.Map;
  * Shared work for the home bar and the Quick Settings header. Both keep Samsung's own layout:
  * the module only
  * <ul>
- * <li>asks Samsung's StatusIconContainer to ignore the "wifi" and "mobile" slots (the same
+ * <li>asks Samsung's StatusIconContainer to ignore the "wifi", "mobile" and "airplane" slots (the same
  * mechanism One UI uses for privacy icons), so every other system icon stays where One UI
  * puts it;</li>
  * <li>inserts one {@link IosCluster} right after that container, before the battery;</li>
@@ -48,7 +48,8 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
         if (statusIcons.getParent() != host) throw new IllegalStateException("statusIcons moved");
         addIgnored = runtime.symbols.method(SamsungSymbols.STATUS_ICONS, "addIgnoredSlot", String.class);
         removeIgnored = runtime.symbols.method(SamsungSymbols.STATUS_ICONS, "removeIgnoredSlot", String.class);
-        slots = new String[] {slot(root, "status_bar_wifi", "wifi"), slot(root, "status_bar_mobile", "mobile")};
+        slots = new String[] {slot(root, "status_bar_wifi", "wifi"), slot(root, "status_bar_mobile", "mobile"),
+                slot(root, "status_bar_airplane", "airplane")};
         cluster = new IosCluster(root.getContext(), panel);
         cluster.setId(View.generateViewId());
         cluster.setVisibility(View.GONE);
