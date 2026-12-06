@@ -3,9 +3,10 @@
     <string name="app_name">Classic Status Bar</string>
     <string name="module_description">iOS-style status icons for Samsung One UI 9, using Iconify artwork.</string>
     <style name="SettingsTheme" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#344C9E</item>
+        <item name="android:colorAccent">#387AFF</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowBackground">?android:attr/colorBackground</item>
+        <item name="android:colorBackground">#F3F3F5</item>
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>

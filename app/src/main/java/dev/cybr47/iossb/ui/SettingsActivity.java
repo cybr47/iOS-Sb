@@ -2,104 +2,163 @@ package dev.cybr47.iossb.ui;
 
 import android.app.Activity;
 import android.content.res.Configuration;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.AdapterView;
-import android.widget.ArrayAdapter;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Spinner;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import dev.cybr47.iossb.core.BarSettings;
 import dev.cybr47.iossb.core.BarState;
 
+import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
 public final class SettingsActivity extends Activity {
+    /** One UI extended app bar height as a share of the window (SESL appbar height proportion). */
+    private static final float APP_BAR_PROPORTION = .3976f;
+    private static final int TOOLBAR_DP = 56;
+
     private SettingsConnection connection;
+    private OneUi ui;
     private PreviewBar home, panel;
-    private Switch enabled, networkType;
+    private OneUi.SwitchRow enabled, networkType, continuous;
     private Spinner percent;
-    private SeekBar iconScale, clockGap;
-    private TextView status, iconLabel, gapLabel;
-    private ScrollView scroll, notificationScroll;
+    private SeekBar iconScale, clockGap, roundness;
+    private TextView iconLabel, gapLabel, roundnessLabel;
+    private Page statusPage, notificationPage;
     private TabBar tabBar;
+    private TextView toolbarTitle;
     private NotificationPreview notificationPreview;
-    private SeekBar roundness;
-    private Switch continuous;
-    private TextView roundnessLabel;
     private int tab = TabBar.STATUS_BAR;
     private BarSettings.StatusIcon selectedIcon = BarSettings.StatusIcon.SIGNAL;
     private boolean iconMenuReady;
     private boolean applying;
-    private boolean dark;
-    private int pageColor, surfaceColor, textColor, secondaryColor, accentColor;
     private int scenario, previewBattery;
     private final Runnable changed = this::render;
+
+    /** One scrolling tab: extended app bar header followed by list cards. */
+    private final class Page {
+        final ScrollView scroll = new ScrollView(SettingsActivity.this);
+        final LinearLayout content = new LinearLayout(SettingsActivity.this);
+        final LinearLayout header = new LinearLayout(SettingsActivity.this);
+        final TextView title, subtitle;
+
+        Page(String name) {
+            scroll.setFillViewport(true);
+            scroll.setClipToPadding(false);
+            scroll.setVerticalScrollBarEnabled(false);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(24));
+            scroll.addView(content);
+            header.setOrientation(LinearLayout.VERTICAL);
+            header.setGravity(Gravity.CENTER);
+            header.setPadding(ui.dp(24), ui.dp(TOOLBAR_DP), ui.dp(24), ui.dp(12));
+            title = ui.text(name, 34, ui.text, 400);
+            title.setGravity(Gravity.CENTER);
+            title.setAccessibilityHeading(true);
+            title.setMaxLines(2);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            header.addView(title);
+            subtitle = ui.text("", 15, ui.secondary, 400);
+            subtitle.setGravity(Gravity.CENTER);
+            subtitle.setVisibility(View.GONE);
+            LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-2, -2);
+            subtitleParams.topMargin = ui.dp(6);
+            header.addView(subtitle, subtitleParams);
+            content.addView(header, new LinearLayout.LayoutParams(-1, ui.dp(200)));
+            scroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> {
+                if (current() == this) updateAppBar();
+            });
+        }
+
+        void setSubtitle(CharSequence value) {
+            subtitle.setText(value);
+            subtitle.setVisibility(TextUtils.isEmpty(value) ? View.GONE : View.VISIBLE);
+        }
+
+        LinearLayout section(String label) {
+            content.addView(ui.subheader(label));
+            LinearLayout card = ui.card();
+            content.addView(card, new LinearLayout.LayoutParams(-1, -2));
+            return card;
+        }
+
+        void caption(String value) {
+            content.addView(ui.caption(value));
+        }
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         connection = ((SettingsApplication) getApplication()).settings();
-        dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        pageColor = dark ? 0xff11131a : 0xfff2f4fa;
-        surfaceColor = dark ? 0xff1c202d : Color.WHITE;
-        textColor = dark ? 0xffeef0f9 : 0xff182034;
-        secondaryColor = dark ? 0xffb2bdd8 : 0xff505e80;
-        accentColor = dark ? 0xffb5c5ff : 0xff344c9e;
+        ui = new OneUi(this, dark);
 
         FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(pageColor);
-        scroll = pageScroll();
-        LinearLayout page = column();
-        page.setPadding(dp(16), dp(18), dp(16), dp(22));
-        scroll.addView(page);
-        root.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-        notificationScroll = pageScroll();
-        LinearLayout notifications = column();
-        notifications.setPadding(dp(16), dp(18), dp(16), dp(22));
-        notificationScroll.addView(notifications);
-        root.addView(notificationScroll, new FrameLayout.LayoutParams(-1, -1));
+        root.setBackgroundColor(ui.page);
+        statusPage = new Page("Classic Status Bar");
+        notificationPage = new Page("Notifications");
+        root.addView(statusPage.scroll, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(notificationPage.scroll, new FrameLayout.LayoutParams(-1, -1));
 
-        tabBar = new TabBar(this, dark ? 0xf2262a36 : 0xf7ffffff, accentColor, secondaryColor, this::showTab);
+        // Collapsed app bar: opaque, shows the page title once the large title scrolls away.
+        FrameLayout toolbar = new FrameLayout(this);
+        toolbar.setBackgroundColor(ui.page);
+        toolbarTitle = ui.text("", 20, ui.text, 600);
+        toolbarTitle.setSingleLine(true);
+        toolbarTitle.setEllipsize(TextUtils.TruncateAt.END);
+        toolbarTitle.setGravity(Gravity.CENTER_VERTICAL);
+        toolbarTitle.setPadding(ui.dp(24), 0, ui.dp(24), 0);
+        toolbarTitle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        toolbar.addView(toolbarTitle, new FrameLayout.LayoutParams(-1, ui.dp(TOOLBAR_DP), Gravity.BOTTOM));
+        FrameLayout.LayoutParams toolbarParams = new FrameLayout.LayoutParams(-1, ui.dp(TOOLBAR_DP), Gravity.TOP);
+        root.addView(toolbar, toolbarParams);
+
+        tabBar = new TabBar(ui, this::showTab);
         FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(-2, -2,
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         root.addView(tabBar, barParams);
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             var safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             // Leave room for the floating bar below the last setting.
-            for (ScrollView each : new ScrollView[] {scroll, notificationScroll}) {
-                each.setPadding(safe.left, safe.top, safe.right, safe.bottom + dp(84));
+            for (Page page : new Page[] {statusPage, notificationPage}) {
+                page.scroll.setPadding(safe.left, safe.top, safe.right, safe.bottom + ui.dp(92));
             }
-            barParams.bottomMargin = safe.bottom + dp(14);
+            toolbar.setPadding(safe.left, safe.top, safe.right, 0);
+            toolbarParams.height = safe.top + ui.dp(TOOLBAR_DP);
+            toolbar.setLayoutParams(toolbarParams);
+            barParams.bottomMargin = safe.bottom + ui.dp(14);
             tabBar.setLayoutParams(barParams);
             return insets;
         });
+        root.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (bottom - top != oldBottom - oldTop || right - left != oldRight - oldLeft) {
+                root.post(this::sizeAppBars);
+            }
+        });
         setContentView(root);
-        buildNotificationsPage(notifications);
+        buildNotificationsPage(notificationPage);
         if (savedInstanceState != null) tab = savedInstanceState.getInt("tab", TabBar.STATUS_BAR);
+        buildStatusPage(statusPage);
         showTab(tab);
+        render();
+    }
 
-        TextView title = text("Classic Status Bar", 28, textColor, true);
-        title.setAccessibilityHeading(true);
-        page.addView(title);
-        status = text("", 13, secondaryColor, false);
-        add(page, status, 6);
-
-        LinearLayout previews = section(page, "Live previews");
+    private void buildStatusPage(Page page) {
+        LinearLayout previews = page.section("Live previews");
         home = preview(previews, "Status bar", false);
         panel = preview(previews, "Quick Settings and notifications", true);
         dropdown(previews, "Preview connection", new String[]{
@@ -116,23 +175,21 @@ public final class SettingsActivity extends Activity {
             updatePreviews();
         });
 
-        LinearLayout general = section(page, "General");
-        enabled = toggle(general, "Enable iOS status bar", checked ->
+        LinearLayout general = page.section("General");
+        enabled = toggle(general, "Enable iOS status bar", null, checked ->
                 save(connection.settings().withEnabled(checked)));
         percent = dropdown(general, "Battery percentage", new String[]{
                 "Show only in Quick Settings", "Show everywhere", "Hide everywhere"
         }, position -> save(connection.settings()
                 .withBatteryPercent(BarSettings.BatteryPercent.values()[position])));
 
-        LinearLayout network = section(page, "Mobile network");
-        add(network, text("The status bar hides the mobile signal while Wi-Fi is connected. "
-                + "Quick Settings always shows both.", 14, secondaryColor, false), 4);
-        networkType = toggle(network, "Show 4G / 5G on mobile data", checked ->
-                save(connection.settings().withNetworkType(checked)));
+        LinearLayout network = page.section("Mobile network");
+        networkType = toggle(network, "Show 4G / 5G on mobile data",
+                "The status bar hides the mobile signal while Wi-Fi is connected. "
+                        + "Quick Settings always shows both.",
+                checked -> save(connection.settings().withNetworkType(checked)));
 
-        LinearLayout resize = section(page, "Resize status icons");
-        add(resize, text("Pick an icon, then drag the slider to resize it from 50% to 150%. "
-                + "Both bars and the previews use the same size.", 14, secondaryColor, false), 4);
+        LinearLayout resize = page.section("Resize status icons");
         String[] icons = new String[BarSettings.StatusIcon.values().length];
         for (int i = 0; i < icons.length; i++) icons[i] = BarSettings.StatusIcon.values()[i].label;
         dropdown(resize, "Icon", icons, position -> {
@@ -145,58 +202,93 @@ public final class SettingsActivity extends Activity {
             }
             // Move focus to the slider so the selected icon can be adjusted straight away.
             iconScale.requestFocus();
+            ScrollView scroll = page.scroll;
             scroll.post(() -> {
-                android.graphics.Rect area = new android.graphics.Rect();
+                Rect area = new Rect();
                 iconLabel.getDrawingRect(area);
                 scroll.offsetDescendantRectToMyCoords(iconLabel, area);
-                scroll.smoothScrollTo(0, Math.max(0, area.top - dp(96)));
+                scroll.smoothScrollTo(0, Math.max(0, area.top - ui.dp(120)));
             });
         });
-        iconLabel = text("", 14, textColor, true);
-        add(resize, iconLabel, 12);
-        iconScale = slider(resize, "Icon size", BarSettings.MIN_SCALE, BarSettings.MAX_SCALE, 5, value -> {
+        LinearLayout sizeBlock = ui.block(null);
+        resize.addView(sizeBlock);
+        iconLabel = ui.title("");
+        sizeBlock.addView(iconLabel);
+        iconScale = slider(sizeBlock, "Icon size", BarSettings.MIN_SCALE, BarSettings.MAX_SCALE, 5, value -> {
             iconLabel.setText(scaleText(selectedIcon, value));
             save(connection.settings().withScale(selectedIcon, value));
         });
         iconScale.setFocusable(true);
-        button(resize, "Reset this icon to 100%", () -> {
+        resize.addView(ui.action("Reset this icon to 100%", () -> {
             save(connection.settings().withScale(selectedIcon, BarSettings.DEFAULT_SCALE));
             showIconScale();
-        });
-        button(resize, "Reset all icon sizes", () -> {
+        }));
+        resize.addView(ui.action("Reset all icon sizes", () -> {
             BarSettings next = connection.settings();
             for (BarSettings.StatusIcon icon : BarSettings.StatusIcon.values()) {
                 next = next.withScale(icon, BarSettings.DEFAULT_SCALE);
             }
             save(next);
             showIconScale();
-        });
+        }));
+        page.caption("Pick an icon, then drag the slider to resize it from 50% to 150%. "
+                + "Both bars and the previews use the same size.");
 
-        LinearLayout clockSection = section(page, "Clock");
-        gapLabel = text("", 14, textColor, true);
-        add(clockSection, gapLabel, 4);
-        clockGap = slider(clockSection, "Gap between clock and notification icons",
+        LinearLayout clockSection = page.section("Clock");
+        LinearLayout gapBlock = ui.block("Gap between clock and notification icons");
+        clockSection.addView(gapBlock);
+        gapLabel = ui.summary("");
+        gapLabel.setTextColor(ui.accent);
+        gapBlock.addView(gapLabel);
+        clockGap = slider(gapBlock, "Gap between clock and notification icons",
                 BarSettings.MIN_CLOCK_GAP, BarSettings.MAX_CLOCK_GAP, 1, value -> {
                     gapLabel.setText(gapText(value));
                     save(connection.settings().withClockGap(value));
                 });
 
-        LinearLayout recovery = section(page, "Recovery");
-        button(recovery, "Reset settings to defaults", () -> {
+        LinearLayout recovery = page.section("Recovery");
+        recovery.addView(ui.action("Reset settings to defaults", () -> {
             connection.save(BarSettings.DEFAULT);
             render();
             Toast.makeText(this, "Default settings restored", Toast.LENGTH_SHORT).show();
-        });
-        add(recovery, text("Turn off the iOS status bar to restore Samsung's icons. "
-                + "After installing, updating, or disabling the module in LSPosed Manager, restart System UI or reboot.",
-                14, secondaryColor, false), 5);
-        add(recovery, text("Signal and battery icons: Iconify by Mahmud0808 (iOS signal pack, iOS 15 battery), GPL-3.0.",
-                13, secondaryColor, false), 8);
+        }));
+        page.caption("Turn off the iOS status bar to restore Samsung's icons. After installing, updating, "
+                + "or disabling the module in LSPosed Manager, restart System UI or reboot.");
         if (Build.VERSION.SDK_INT != 37 || !"SM-S931B".equals(Build.MODEL)) {
-            add(recovery, text("System UI hooks target the Galaxy S25 SM-S931B running One UI 9 on Android 17.",
-                    14, secondaryColor, false), 8);
+            page.caption("System UI hooks target the Galaxy S25 SM-S931B running One UI 9 on Android 17.");
         }
-        render();
+        page.caption("Signal and battery icons: Iconify by Mahmud0808 (iOS signal pack, iOS 15 battery), GPL-3.0.");
+    }
+
+    private void buildNotificationsPage(Page page) {
+        page.setSubtitle("Notification cards in the shade, on the lock screen and in pop-ups");
+
+        LinearLayout shape = page.section("Notification shape");
+        LinearLayout previewBlock = ui.block(null);
+        notificationPreview = new NotificationPreview(this, ui.dark);
+        previewBlock.addView(notificationPreview, new LinearLayout.LayoutParams(-1, ui.dp(228)));
+        shape.addView(previewBlock);
+
+        LinearLayout roundnessBlock = ui.block("Notification roundness");
+        shape.addView(roundnessBlock);
+        roundnessLabel = ui.summary("");
+        roundnessLabel.setTextColor(ui.accent);
+        roundnessBlock.addView(roundnessLabel);
+        roundness = slider(roundnessBlock, "Notification roundness", 0, 100, 1, value -> {
+            roundnessLabel.setText(roundnessText(value));
+            save(connection.settings().withNotificationRoundness(value));
+        });
+        continuous = toggle(shape, "iOS continuous corners",
+                "Eases each corner into the straight edges, like iOS, so there is no visible "
+                        + "seam where the curve meets the flat side.",
+                checked -> save(connection.settings().withContinuousCorners(checked)));
+        shape.addView(ui.action("Reset notification shape", () -> {
+            save(connection.settings().withNotificationRoundness(BarSettings.DEFAULT_ROUNDNESS)
+                    .withContinuousCorners(true));
+            render();
+        }));
+        page.caption("These options work even when the iOS status bar is turned off. Cards already on "
+                + "screen update the next time they move or the shade reopens.");
     }
 
     @Override
@@ -218,51 +310,53 @@ public final class SettingsActivity extends Activity {
         outState.putInt("tab", tab);
     }
 
-    private ScrollView pageScroll() {
-        ScrollView view = new ScrollView(this);
-        view.setFillViewport(true);
-        view.setClipToPadding(false);
-        return view;
+    private Page current() {
+        return tab == TabBar.NOTIFICATIONS ? notificationPage : statusPage;
     }
 
     private void showTab(int index) {
         tab = index;
         tabBar.select(index);
-        scroll.setVisibility(index == TabBar.STATUS_BAR ? View.VISIBLE : View.GONE);
-        notificationScroll.setVisibility(index == TabBar.NOTIFICATIONS ? View.VISIBLE : View.GONE);
+        statusPage.scroll.setVisibility(index == TabBar.STATUS_BAR ? View.VISIBLE : View.GONE);
+        notificationPage.scroll.setVisibility(index == TabBar.NOTIFICATIONS ? View.VISIBLE : View.GONE);
+        toolbarTitle.setText(current().title.getText());
+        updateAppBar();
     }
 
-    private void buildNotificationsPage(LinearLayout page) {
-        TextView title = text("Notifications", 28, textColor, true);
-        title.setAccessibilityHeading(true);
-        page.addView(title);
-        add(page, text("Styling for notification cards in the shade, on the lock screen and in pop-ups. "
-                + "These options work even when the iOS status bar is turned off.", 13, secondaryColor, false), 6);
+    /**
+     * Sizes each extended app bar to One UI's share of the window. In landscape One UI keeps
+     * the bar collapsed, so the header shrinks to the toolbar and the small title stays visible.
+     */
+    private void sizeAppBars() {
+        View root = statusPage.scroll;
+        int height = root.getHeight(), width = root.getWidth();
+        if (height == 0) return;
+        boolean expand = height > width;
+        int target = expand ? Math.round(height * APP_BAR_PROPORTION) : ui.dp(TOOLBAR_DP);
+        for (Page page : new Page[] {statusPage, notificationPage}) {
+            page.title.setVisibility(expand ? View.VISIBLE : View.GONE);
+            page.subtitle.setVisibility(!expand || TextUtils.isEmpty(page.subtitle.getText())
+                    ? View.GONE : View.VISIBLE);
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) page.header.getLayoutParams();
+            if (params.height != target) {
+                params.height = target;
+                page.header.setLayoutParams(params);
+            }
+        }
+        updateAppBar();
+    }
 
-        LinearLayout shape = section(page, "Notification shape");
-        notificationPreview = new NotificationPreview(this, dark);
-        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(-1, dp(228));
-        previewParams.topMargin = dp(10);
-        shape.addView(notificationPreview, previewParams);
-
-        add(shape, text("Change notification roundness", 15, textColor, true), 16);
-        roundnessLabel = text("", 14, secondaryColor, false);
-        add(shape, roundnessLabel, 2);
-        roundness = slider(shape, "Change notification roundness", 0, 100, 1, value -> {
-            roundnessLabel.setText(roundnessText(value));
-            save(connection.settings().withNotificationRoundness(value));
-        });
-        continuous = toggle(shape, "iOS continuous corners", checked ->
-                save(connection.settings().withContinuousCorners(checked)));
-        add(shape, text("Eases each corner into the straight edges, like iOS, so there is no visible "
-                + "seam where the curve meets the flat side.", 13, secondaryColor, false), 2);
-        button(shape, "Reset notification shape", () -> {
-            save(connection.settings().withNotificationRoundness(BarSettings.DEFAULT_ROUNDNESS)
-                    .withContinuousCorners(true));
-            render();
-        });
-        add(shape, text("Cards already on screen update the next time they move or the shade reopens.",
-                13, secondaryColor, false), 8);
+    /** Fades the large title out and the toolbar title in as the header scrolls under it. */
+    private void updateAppBar() {
+        Page page = current();
+        float travel = page.header.getLayoutParams().height - ui.dp(TOOLBAR_DP);
+        if (page.title.getVisibility() != View.VISIBLE || travel <= 0) {
+            toolbarTitle.setAlpha(1f);
+            return;
+        }
+        float progress = Math.min(1f, Math.max(0f, page.scroll.getScrollY() / travel));
+        page.header.setAlpha(Math.max(0f, 1f - progress * 1.6f));
+        toolbarTitle.setAlpha(Math.min(1f, Math.max(0f, (progress - .65f) / .35f)));
     }
 
     private static String roundnessText(int value) {
@@ -292,15 +386,15 @@ public final class SettingsActivity extends Activity {
     }
 
     private static String gapText(int value) {
-        return "Clock to notifications gap: " + value + " dp"
-                + (value == BarSettings.DEFAULT_CLOCK_GAP ? " (default)" : "");
+        return value + " dp" + (value == BarSettings.DEFAULT_CLOCK_GAP ? " (default)" : "");
     }
 
     private void render() {
         if (clockGap == null) return;
         BarSettings current = connection.settings();
         applying = true;
-        status.setText(connection.status());
+        statusPage.setSubtitle(connection.status());
+        if (statusPage.title.getVisibility() != View.VISIBLE) statusPage.subtitle.setVisibility(View.GONE);
         enabled.setChecked(current.enabled());
         percent.setSelection(current.batteryPercent().ordinal());
         networkType.setChecked(current.networkType());
@@ -338,23 +432,24 @@ public final class SettingsActivity extends Activity {
         panel.setContent(current, snapshot);
     }
 
-    private PreviewBar preview(LinearLayout parent, String name, boolean isPanel) {
-        add(parent, text(name, 14, textColor, true), 10);
-        int background = dark ? 0xffe9edff : 0xff212840;
-        PreviewBar bar = new PreviewBar(this, isPanel, dark ? 0xff182138 : 0xfff2f5ff);
-        bar.setBackground(shape(background, 10));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(40));
-        params.topMargin = dp(5);
-        parent.addView(bar, params);
+    private PreviewBar preview(LinearLayout card, String name, boolean isPanel) {
+        LinearLayout block = ui.block(null);
+        TextView label = ui.summary(name);
+        label.setPadding(0, 0, 0, ui.dp(8));
+        block.addView(label);
+        int background = ui.dark ? 0xffe9edff : 0xff212840;
+        PreviewBar bar = new PreviewBar(this, isPanel, ui.dark ? 0xff182138 : 0xfff2f5ff);
+        bar.setBackground(ui.rounded(background, 14));
+        block.addView(bar, new LinearLayout.LayoutParams(-1, ui.dp(40)));
+        card.addView(block);
         return bar;
     }
 
     private SeekBar slider(LinearLayout parent, String description, int min, int max, int step,
                            IntConsumer changed) {
-        SeekBar bar = new SeekBar(this);
+        SeekBar bar = ui.seekBar();
         bar.setMax((max - min) / step);
         bar.setContentDescription(description);
-        bar.setMinimumHeight(dp(40));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (fromUser) changed.accept(min + progress * step);
@@ -362,93 +457,31 @@ public final class SettingsActivity extends Activity {
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
         });
-        add(parent, bar, 2);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = ui.dp(6);
+        // Let the thumb reach the row's text edge, as in One UI's seek bar preference.
+        params.setMarginStart(-ui.dp(8));
+        params.setMarginEnd(-ui.dp(8));
+        parent.addView(bar, params);
         return bar;
     }
 
-    private LinearLayout section(LinearLayout page, String label) {
-        TextView heading = text(label, 17, accentColor, true);
-        heading.setAccessibilityHeading(true);
-        add(page, heading, 22);
-        LinearLayout card = column();
-        card.setBackground(shape(surfaceColor, 15));
-        card.setPadding(dp(12), dp(10), dp(12), dp(12));
-        add(page, card, 8);
-        return card;
+    private OneUi.SwitchRow toggle(LinearLayout card, String label, String summary, Consumer<Boolean> selected) {
+        OneUi.SwitchRow row = ui.switchRow(label, summary, selected);
+        card.addView(row);
+        return row;
     }
 
-    private Switch toggle(LinearLayout parent, String label, java.util.function.Consumer<Boolean> selected) {
-        Switch control = new Switch(this);
-        control.setText(label);
-        control.setTextColor(textColor);
-        control.setTextSize(15);
-        control.setMinHeight(dp(48));
-        control.setOnCheckedChangeListener((view, checked) -> selected.accept(checked));
-        add(parent, control, 3);
-        return control;
-    }
-
-    private Spinner dropdown(LinearLayout parent, String label, String[] entries, IntConsumer selected) {
-        Spinner control = new Spinner(this, Spinner.MODE_DROPDOWN);
-        control.setId(View.generateViewId());
-        TextView title = text(label, 14, textColor, true);
-        title.setLabelFor(control.getId());
-        add(parent, title, 11);
-        ArrayAdapter<String> items = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, entries);
-        items.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        control.setAdapter(items);
-        control.setContentDescription(label);
-        control.setMinimumHeight(dp(42));
-        control.setGravity(Gravity.CENTER_VERTICAL);
+    private Spinner dropdown(LinearLayout card, String label, String[] entries, IntConsumer selected) {
+        Spinner control = ui.dropdown(label, entries);
         control.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onNothingSelected(AdapterView<?> parent) {}
             @Override public void onItemSelected(AdapterView<?> parent, View item, int position, long id) {
+                control.setStateDescription(entries[position]);
                 selected.accept(position);
             }
         });
-        add(parent, control, 0);
+        card.addView(control, new LinearLayout.LayoutParams(-1, -2));
         return control;
-    }
-
-    private void button(LinearLayout parent, String label, Runnable action) {
-        Button button = new Button(this, null, android.R.attr.borderlessButtonStyle);
-        button.setText(label);
-        button.setTextColor(accentColor);
-        button.setAllCaps(false);
-        button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        button.setOnClickListener(view -> action.run());
-        add(parent, button, 2);
-    }
-
-    private LinearLayout column() {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        return layout;
-    }
-
-    private void add(LinearLayout parent, View child, int topDp) {
-        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
-        layout.topMargin = dp(topDp);
-        parent.addView(child, layout);
-    }
-
-    private TextView text(String value, int size, int color, boolean emphasis) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        view.setTypeface(Typeface.create(Typeface.DEFAULT, emphasis ? 650 : 400, false));
-        return view;
-    }
-
-    private GradientDrawable shape(int color, int radiusDp) {
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(color);
-        background.setCornerRadius(dp(radiusDp));
-        return background;
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
     }
 }

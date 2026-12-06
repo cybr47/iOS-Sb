@@ -33,7 +33,7 @@ The app keeps pending edits in private storage and syncs over LSPosed Remote Pre
 
 ## Notifications tab
 
-The app has a floating tab bar: the Wi-Fi tab holds the status bar settings, the speech-bubble tab holds notification styling. These work even when the iOS status bar is off.
+The app follows One UI's look (Samsung's SESL components): an extended app bar whose large title collapses into the toolbar, rounded list cards, One UI switches, seek bars and dropdown menus. A floating tab bar switches pages: the Wi-Fi tab holds the status bar settings, the bell tab holds notification styling. Notification settings work even when the iOS status bar is off.
 
 | Setting | Effect |
 | --- | --- |
