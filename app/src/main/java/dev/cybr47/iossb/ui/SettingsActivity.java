@@ -8,7 +8,6 @@ import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.AdapterView;
 import android.widget.FrameLayout;
@@ -29,6 +28,8 @@ public final class SettingsActivity extends Activity {
     /** One UI extended app bar height as a share of the window (SESL appbar height proportion). */
     private static final float APP_BAR_PROPORTION = .3976f;
     private static final int TOOLBAR_DP = 56;
+    /** Preview strip height: fits a 150% icon moved 16 dp from the centre either way. */
+    private static final int PREVIEW_HEIGHT_DP = 64;
 
     private SettingsConnection connection;
     private OneUi ui;
@@ -475,15 +476,6 @@ public final class SettingsActivity extends Activity {
         home.setContent(current, snapshot);
         if (notificationPreview != null) notificationPreview.setSettings(current);
         panel.setContent(current, snapshot);
-        // Grow the preview strips so icons moved up or down stay on them.
-        int height = ui.dp(40 + 2 * current.maxOffset());
-        for (PreviewBar bar : new PreviewBar[] {home, panel}) {
-            ViewGroup.LayoutParams params = bar.getLayoutParams();
-            if (params != null && params.height != height) {
-                params.height = height;
-                bar.setLayoutParams(params);
-            }
-        }
     }
 
     private PreviewBar preview(LinearLayout card, String name, boolean isPanel) {
@@ -494,7 +486,9 @@ public final class SettingsActivity extends Activity {
         int background = ui.dark ? 0xffe9edff : 0xff212840;
         PreviewBar bar = new PreviewBar(this, isPanel, ui.dark ? 0xff182138 : 0xfff2f5ff);
         bar.setBackground(ui.rounded(background, 14));
-        block.addView(bar, new LinearLayout.LayoutParams(-1, ui.dp(40)));
+        // Fixed height with room for icons moved the full 16 dp up or down. Resizing it while a
+        // height slider is dragged would shift the whole page under the finger.
+        block.addView(bar, new LinearLayout.LayoutParams(-1, ui.dp(PREVIEW_HEIGHT_DP)));
         card.addView(block);
         return bar;
     }
