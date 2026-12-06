@@ -24,7 +24,7 @@ The module requires modern API 102 and framework Remote Preferences. The saved t
 | Enable iOS status bar | Applies or removes the iOS icons live. |
 | Battery percentage | **Show only in Quick Settings**, **Show everywhere** or **Hide everywhere**. The battery icon is always shown. |
 | Show 4G / 5G on mobile data | Shows the network type after the signal bars when Wi-Fi is off and mobile data is on. |
-| Resize status icons | Pick Mobile signal, 4G / 5G, Wi-Fi, Airplane mode, Battery or Battery percentage from the menu, then set it from 50% to 150% with the slider (100% by default). Applies to both bars. |
+| Resize status icons | Pick Mobile signal, 4G / 5G, Wi-Fi, Airplane mode, Battery or Battery percentage from the menu, then set its size (50% to 150%, 100% by default), its height (up to 16 dp up or down; shown as a percentage of that range with the dp in brackets, 0 is centred) and the gap to its left (0 to 16 dp; defaults are the module's original spacing: signal 4, 4G / 5G 3, Wi-Fi 4, percentage 6, battery 3, airplane mode 0 from One UI's system icons). Applies to both bars. The icon group extends 16 dp above and below the strip, and clipping is lifted only while an icon is moved, so moved icons are not cut off. |
 | Gap between clock and notification icons | 0 to 16 dp, 6 dp by default. |
 
 Both previews use the same icon view that runs in System UI. Charging (green) takes precedence over power saving (yellow), which takes precedence over red at 20% or less.
@@ -40,7 +40,7 @@ The app follows One UI's look (Samsung's SESL components): an extended app bar w
 | Change notification roundness | 0% (square) to 100%, which is One UI 9's own maximum (`notification_corner_radius`, 36 dp). |
 | iOS continuous corners | Draws each corner with iOS-style continuous curvature (Figma's 60% corner smoothing), so there is no visible seam where the curve meets the straight edge. On by default. |
 
-Cards already on screen pick up a change the next time they move or the shade reopens. If One UI's blur behind notifications is active, the blurred area keeps One UI's own corner shape.
+Cards already on screen pick up a change the next time they move or the shade reopens. The blurred, tinted card One UI 9 draws behind each notification follows the setting too. With continuous corners its tint uses the continuous shape; the blur itself can only have circular corners, so it uses a slightly larger radius that stays inside the card.
 
 ## Recovery and compatibility
 

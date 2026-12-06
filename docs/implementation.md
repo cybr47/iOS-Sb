@@ -18,6 +18,10 @@ Static analysis of the supplied One UI 9 `SystemUI.apk` (package `com.android.sy
 
 Cellular reception, registration and network type come from Android's subscriber callbacks (`DeviceSignals`). Dual SIM uses the active data subscription, then the default data, default voice or first active subscription.
 
+## Icon positions and gaps
+
+`IosCluster` lays its icons out left to right; each icon has a gap to its left (defaults: airplane mode 0, mobile signal 4, 4G / 5G 3, Wi-Fi 4, battery percentage 6, battery 3 dp, the spacing earlier versions drew) and a vertical offset of up to 16 dp either way. With the percentage hidden, its gap still separates the battery from the connectivity icons. The cluster is inserted with -16 dp top and bottom margins, so its area extends 16 dp past the strip without changing One UI's layout. While any offset is non-zero, `clipChildren` and `clipToPadding` are turned off from the strip up to the bar's root and restored afterwards. Settings version 6 stores the icon count, then sizes, offsets and gaps.
+
 ## Notification corners
 
 | Area | Verified symbols | Use |
@@ -25,7 +29,7 @@ Cellular reception, registration and network type come from Android's subscriber
 | Maximum radius | `ExpandableOutlineView.calculateMaxRadius()` reads `dimen/notification_corner_radius` = 36 dp (`notification_shadow_radius` = 0 when always rounded) into `RoundableState.maxRadius` | 100% of the slider. |
 | Outline and clip | `ExpandableOutlineView.getRoundedRectPath(int, int, int, int, float top, float bottom, Path)`, called by `getClipPath`, which feeds `ExpandableOutlineView$1.getOutline` (`Outline.setPath`) and child clipping | Radii scaled; with continuous corners the path is replaced. |
 | Background | `NotificationBackgroundView.setRadius(float, float)` → `mCornerRadii` → `updateBackgroundRadii()` → each `GradientDrawable` layer of `mBackground` (`SeslRecoilDrawable`), drawn in `onDraw`. `mDontModifyCorners` opts out. | Radii scaled; with continuous corners the background radius is 85% of the target and `SeslRecoilDrawable.draw` is clipped to the continuous path, only for drawables owned by a notification background. |
-| Blur | `BackgroundBlurDrawable` set as the background view's background under `NotiRune.NOTI_STYLE_ENR_WINDOW_BLUR`; no corner radius set from SystemUI | Not changed. |
+| Blur | `BackgroundBlurDrawable` (framework, `com.android.internal.graphics.drawable`) is the background view's own `View` background under `NotiRune.NOTI_STYLE_ENR_WINDOW_BLUR`; `NotificationBackgroundView` positions it with `setBounds`. It fills the visible tint through `mRectPath` and passes a rounded blur region to SurfaceFlinger, both from its own `mCornerRadius*` fields (`setCornerRadius(TL, TR, BL, BR)` x/y pairs). This is the card the user sees, so scaling only `setRadius` reshaped just the white pressed overlay (0.3.1 device report). | 0.4.0: after `NotificationBackgroundView.onDraw` the blur gets the card's scaled radii; Samsung's own `setCornerRadius` calls on a tracked blur are redirected to them, and One UI's values are restored when custom corners are off. With continuous corners `draw` fills the tint through the continuous path and the circular blur region uses 1.56× the radius, the smallest circular corner inside the 60%-smoothed shape (solved numerically). |
 
 On the device (0.3.0) the hooks installed but never ran: these small `final` methods had been compiled into their callers. 0.3.1 deoptimizes the callers (`getClipPath`, `drawChild`, `ExpandableOutlineView$1.getOutline`, `getCustomClipPath`, `applyRoundnessAndInvalidate`, `NotificationTransitionAnimatorController.applyParams`, `NotificationBackgroundView.onDraw` / `setRadius` / `setCustomBackground`) and logs once when each hook first runs.
 

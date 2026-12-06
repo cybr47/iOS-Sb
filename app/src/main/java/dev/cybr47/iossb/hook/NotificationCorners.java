@@ -10,6 +10,7 @@ import dev.cybr47.iossb.core.BarSettings;
 import dev.cybr47.iossb.core.ContinuousCorners;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 
 /**
@@ -25,22 +26,41 @@ import java.util.WeakHashMap;
  * <li>{@code NotificationBackgroundView.setRadius(float top, float bottom)} feeds the card
  * background, a {@code SeslRecoilDrawable} (LayerDrawable of GradientDrawables) drawn in
  * {@code onDraw}.</li>
+ * <li>Under {@code NotiRune.NOTI_STYLE_ENR_WINDOW_BLUR} (on by default in One UI 9) the card
+ * you actually see is the background view's own {@code View} background, a framework
+ * {@code BackgroundBlurDrawable}: it fills the tint through {@code mRectPath} and hands a
+ * rounded blur region to SurfaceFlinger. Its radius is independent of {@code setRadius}, which
+ * is why earlier builds only reshaped the white pressed overlay ({@code SeslRecoilDrawable}).</li>
  * </ul>
  * The slider scales every radius. For continuous corners the outline path is replaced, and the
  * background is clipped to the same path while drawing; its circular radius is set slightly
- * smaller so only the continuous edge is visible.
+ * smaller so only the continuous edge is visible. The blur's tint is drawn through the same
+ * continuous path; its blur region can only be circular, so it uses {@link #BLUR_INSIDE} times
+ * the radius, the smallest circular corner that stays inside the continuous one.
  */
 final class NotificationCorners {
     private static final String ROW = SamsungSymbols.SYS + "statusbar.notification.row.";
     private static final String BACKGROUND = ROW + "NotificationBackgroundView";
     /** Background radius under the clip; any value up to 1 keeps the circle outside the squircle. */
     private static final float UNDER_CLIP = 0.85f;
+    private static final String BLUR = "com.android.internal.graphics.drawable.BackgroundBlurDrawable";
+    /**
+     * Circular radius, relative to the continuous radius, whose rounded rectangle lies inside
+     * the 60%-smoothed continuous one (solved numerically: 1.5600).
+     */
+    static final float BLUR_INSIDE = 1.56f;
 
     private final SystemUiRuntime runtime;
     private final WeakHashMap<View, float[]> radii = new WeakHashMap<>();
     private final WeakHashMap<Drawable, View> owners = new WeakHashMap<>();
     private final Path clip = new Path();
-    private Field background, dontModify;
+    private Field background, dontModify, blurPath, blurRadii;
+    private Class<?> blurType;
+    private Method blurSetRadii;
+    /** Blur drawable to the notification background view it belongs to. */
+    private final WeakHashMap<Drawable, View> blurOwners = new WeakHashMap<>();
+    /** One UI's own blur radii (8 floats), kept so they can be restored when corners are reset. */
+    private final WeakHashMap<Drawable, float[]> blurOriginal = new WeakHashMap<>();
     private final java.util.Set<String> seen = new java.util.HashSet<>();
 
     NotificationCorners(SystemUiRuntime runtime) {
@@ -115,7 +135,134 @@ final class NotificationCorners {
                 canvas.restoreToCount(saved);
             }
         });
+        installBlur();
         deoptimizeCallers();
+    }
+
+    /**
+     * Drives the radius of the blur behind each card. {@code NotificationBackgroundView.onDraw}
+     * positions the blur ({@code setBounds}), so it is the point where the card's radii are
+     * known and the blur can follow them. Samsung's own {@code setCornerRadius} calls on a
+     * tracked blur are redirected to the same radii.
+     */
+    private void installBlur() throws ReflectiveOperationException {
+        blurType = runtime.symbols.type(BLUR);
+        blurPath = SamsungSymbols.field(blurType, "mRectPath");
+        blurSetRadii = blurType.getDeclaredMethod("setCornerRadius", float.class, float.class, float.class,
+                float.class, float.class, float.class, float.class, float.class);
+        blurSetRadii.setAccessible(true);
+        // Same order as the 8-argument setCornerRadius: TL, TR, BL, BR as x/y pairs.
+        String[] names = {"mCornerRadiusTLX", "mCornerRadiusTLY", "mCornerRadiusTRX", "mCornerRadiusTRY",
+                "mCornerRadiusBLX", "mCornerRadiusBLY", "mCornerRadiusBRX", "mCornerRadiusBRY"};
+        Field[] radiusFields = new Field[names.length];
+        for (int i = 0; i < names.length; i++) radiusFields[i] = SamsungSymbols.field(blurType, names[i]);
+        blurFields = radiusFields;
+
+        runtime.intercept(runtime.symbols.method(BACKGROUND, "onDraw", Canvas.class), chain -> {
+            Object result = chain.proceed();
+            View view = (View) chain.getThisObject();
+            Drawable blur = view.getBackground();
+            if (blur != null && blurType.isInstance(blur)) {
+                blurOwners.put(blur, view);
+                seen("blur radius", active());
+                applyBlur(blur);
+            }
+            return result;
+        });
+
+        for (Method setter : blurType.getDeclaredMethods()) {
+            if (!setter.getName().equals("setCornerRadius")) continue;
+            int count = setter.getParameterCount();
+            runtime.intercept(setter, chain -> {
+                Drawable blur = (Drawable) chain.getThisObject();
+                float[] target = !settingBlur && blurOwners.containsKey(blur) ? blurTarget(blur) : null;
+                if (target == null) return chain.proceed();
+                // Remember what One UI asked for, in setter order, before overriding it.
+                float[] asked = new float[8];
+                for (int i = 0; i < 8; i++) {
+                    asked[i] = (Float) chain.getArg(count == 1 ? 0 : count == 4 ? i / 2 : i);
+                }
+                blurOriginal.put(blur, asked);
+                Object[] args;
+                if (count == 1) {
+                    args = new Object[] {target[0]};
+                } else if (count == 4) {
+                    args = new Object[] {target[0], target[2], target[4], target[6]};
+                } else {
+                    args = new Object[8];
+                    for (int i = 0; i < 8; i++) args[i] = target[i];
+                }
+                // The 1- and 4-argument setters call the 8-argument one; let that pass through.
+                settingBlur = true;
+                try {
+                    return chain.proceed(args);
+                } finally {
+                    settingBlur = false;
+                }
+            });
+        }
+
+        runtime.intercept(blurType.getDeclaredMethod("draw", Canvas.class), chain -> {
+            Drawable blur = (Drawable) chain.getThisObject();
+            View owner = blurOwners.get(blur);
+            BarSettings settings = owner == null ? null : active();
+            float[] corners = owner == null ? null : radii.get(owner);
+            if (settings == null || !settings.continuousCorners() || corners == null) return chain.proceed();
+            seen("blur clip", settings);
+            // The tint is filled through mRectPath; give it the continuous outline.
+            Rect bounds = blur.getBounds();
+            Path path = (Path) blurPath.get(blur);
+            ContinuousCorners.set(path, bounds.left, bounds.top, bounds.right, bounds.bottom,
+                    corners[0], corners[1], ContinuousCorners.IOS_SMOOTHING);
+            return chain.proceed();
+        });
+    }
+
+    private Field[] blurFields;
+    /** True while the module itself sets a blur radius, so the setter hook lets it through. */
+    private boolean settingBlur;
+
+    /**
+     * Radii the blur should have now (8 values: TL, TR, BL, BR as x/y pairs, the setter's
+     * order), or null to leave One UI's values.
+     */
+    private float[] blurTarget(Drawable blur) {
+        View owner = blurOwners.get(blur);
+        BarSettings settings = active();
+        float[] corners = owner == null ? null : radii.get(owner);
+        if (settings == null || corners == null) return null;
+        float top = corners[0], bottom = corners[1];
+        if (settings.continuousCorners()) {
+            Rect bounds = blur.getBounds();
+            float budget = Math.min(bounds.width(), bounds.height()) / 2f;
+            top = Math.min(top * BLUR_INSIDE, budget);
+            bottom = Math.min(bottom * BLUR_INSIDE, budget);
+        }
+        return new float[] {top, top, top, top, bottom, bottom, bottom, bottom};
+    }
+
+    /** Pushes the card's radii to its blur, or restores One UI's once custom corners are off. */
+    private void applyBlur(Drawable blur) throws ReflectiveOperationException {
+        float[] target = blurTarget(blur);
+        if (target == null) {
+            float[] original = blurOriginal.remove(blur);
+            if (original != null) setBlurRadii(blur, original);
+            return;
+        }
+        float[] current = new float[8];
+        for (int i = 0; i < 8; i++) current[i] = blurFields[i].getFloat(blur);
+        if (java.util.Arrays.equals(current, target)) return;
+        blurOriginal.putIfAbsent(blur, current);
+        setBlurRadii(blur, target);
+    }
+
+    private void setBlurRadii(Drawable blur, float[] radii) throws ReflectiveOperationException {
+        settingBlur = true;
+        try {
+            blurSetRadii.invoke(blur, radii[0], radii[1], radii[2], radii[3], radii[4], radii[5], radii[6], radii[7]);
+        } finally {
+            settingBlur = false;
+        }
     }
 
     /**
