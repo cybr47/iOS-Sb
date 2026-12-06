@@ -31,8 +31,11 @@ public final class SettingsActivity extends Activity {
     private PreviewBar home, panel;
     private Switch enabled, networkType;
     private Spinner percent;
-    private SeekBar networkScale, clockGap;
-    private TextView status, networkLabel, gapLabel;
+    private SeekBar iconScale, clockGap;
+    private TextView status, iconLabel, gapLabel;
+    private ScrollView scroll;
+    private BarSettings.StatusIcon selectedIcon = BarSettings.StatusIcon.SIGNAL;
+    private boolean iconMenuReady;
     private boolean applying;
     private boolean dark;
     private int pageColor, surfaceColor, textColor, secondaryColor, accentColor;
@@ -51,7 +54,7 @@ public final class SettingsActivity extends Activity {
         secondaryColor = dark ? 0xffb2bdd8 : 0xff505e80;
         accentColor = dark ? 0xffb5c5ff : 0xff344c9e;
 
-        ScrollView scroll = new ScrollView(this);
+        scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(pageColor);
         scroll.setClipToPadding(false);
@@ -101,13 +104,48 @@ public final class SettingsActivity extends Activity {
                 + "Quick Settings always shows both.", 14, secondaryColor, false), 4);
         networkType = toggle(network, "Show 4G / 5G on mobile data", checked ->
                 save(connection.settings().withNetworkType(checked)));
-        networkLabel = text("", 14, textColor, true);
-        add(network, networkLabel, 12);
-        networkScale = slider(network, "4G / 5G size", BarSettings.MIN_NETWORK_SCALE,
-                BarSettings.MAX_NETWORK_SCALE, 5, value -> {
-                    networkLabel.setText(scaleText(value));
-                    save(connection.settings().withNetworkScale(value));
-                });
+
+        LinearLayout resize = section(page, "Resize status icons");
+        add(resize, text("Pick an icon, then drag the slider to resize it from 50% to 150%. "
+                + "Both bars and the previews use the same size.", 14, secondaryColor, false), 4);
+        String[] icons = new String[BarSettings.StatusIcon.values().length];
+        for (int i = 0; i < icons.length; i++) icons[i] = BarSettings.StatusIcon.values()[i].label;
+        dropdown(resize, "Icon", icons, position -> {
+            selectedIcon = BarSettings.StatusIcon.values()[position];
+            showIconScale();
+            // The spinner reports its initial item on layout; only a real pick moves focus.
+            if (!iconMenuReady) {
+                iconMenuReady = true;
+                return;
+            }
+            // Move focus to the slider so the selected icon can be adjusted straight away.
+            iconScale.requestFocus();
+            scroll.post(() -> {
+                android.graphics.Rect area = new android.graphics.Rect();
+                iconLabel.getDrawingRect(area);
+                scroll.offsetDescendantRectToMyCoords(iconLabel, area);
+                scroll.smoothScrollTo(0, Math.max(0, area.top - dp(96)));
+            });
+        });
+        iconLabel = text("", 14, textColor, true);
+        add(resize, iconLabel, 12);
+        iconScale = slider(resize, "Icon size", BarSettings.MIN_SCALE, BarSettings.MAX_SCALE, 5, value -> {
+            iconLabel.setText(scaleText(selectedIcon, value));
+            save(connection.settings().withScale(selectedIcon, value));
+        });
+        iconScale.setFocusable(true);
+        button(resize, "Reset this icon to 100%", () -> {
+            save(connection.settings().withScale(selectedIcon, BarSettings.DEFAULT_SCALE));
+            showIconScale();
+        });
+        button(resize, "Reset all icon sizes", () -> {
+            BarSettings next = connection.settings();
+            for (BarSettings.StatusIcon icon : BarSettings.StatusIcon.values()) {
+                next = next.withScale(icon, BarSettings.DEFAULT_SCALE);
+            }
+            save(next);
+            showIconScale();
+        });
 
         LinearLayout clockSection = section(page, "Clock");
         gapLabel = text("", 14, textColor, true);
@@ -155,8 +193,18 @@ public final class SettingsActivity extends Activity {
         updatePreviews();
     }
 
-    private static String scaleText(int value) {
-        return "4G / 5G size: " + value + "%" + (value == BarSettings.DEFAULT_NETWORK_SCALE ? " (default)" : "");
+    private static String scaleText(BarSettings.StatusIcon icon, int value) {
+        return icon.label + " size: " + value + "%" + (value == BarSettings.DEFAULT_SCALE ? " (default)" : "");
+    }
+
+    private void showIconScale() {
+        int value = connection.settings().scale(selectedIcon);
+        boolean wasApplying = applying;
+        applying = true;
+        iconScale.setProgress((value - BarSettings.MIN_SCALE) / 5);
+        applying = wasApplying;
+        iconScale.setContentDescription(selectedIcon.label + " size");
+        iconLabel.setText(scaleText(selectedIcon, value));
     }
 
     private static String gapText(int value) {
@@ -172,8 +220,7 @@ public final class SettingsActivity extends Activity {
         enabled.setChecked(current.enabled());
         percent.setSelection(current.batteryPercent().ordinal());
         networkType.setChecked(current.networkType());
-        networkScale.setProgress((current.networkScale() - BarSettings.MIN_NETWORK_SCALE) / 5);
-        networkLabel.setText(scaleText(current.networkScale()));
+        showIconScale();
         clockGap.setProgress(current.clockGap() - BarSettings.MIN_CLOCK_GAP);
         gapLabel.setText(gapText(current.clockGap()));
         applying = false;

@@ -9,15 +9,21 @@ import org.junit.Test;
 public class PresentationTest {
     @Test
     public void preferencesRoundTripAndClamp() {
-        BarSettings value = new BarSettings(false, BarSettings.BatteryPercent.PANEL, false, 135, 9);
+        BarSettings value = new BarSettings(false, BarSettings.BatteryPercent.PANEL, false, 9, java.util.List.of())
+                .withScale(BarSettings.StatusIcon.SIGNAL, 75)
+                .withScale(BarSettings.StatusIcon.BATTERY, 140);
         assertEquals(value, BarSettings.decode(value.encode()));
-        assertEquals(50, BarSettings.DEFAULT.withNetworkScale(10).networkScale());
-        assertEquals(150, BarSettings.DEFAULT.withNetworkScale(400).networkScale());
+        assertEquals(75, value.scale(BarSettings.StatusIcon.SIGNAL));
+        assertEquals(100, value.scale(BarSettings.StatusIcon.WIFI));
+        assertEquals(50, BarSettings.DEFAULT.withScale(BarSettings.StatusIcon.WIFI, 10).scale(BarSettings.StatusIcon.WIFI));
+        assertEquals(150, BarSettings.DEFAULT.withScale(BarSettings.StatusIcon.PERCENT, 400).scale(BarSettings.StatusIcon.PERCENT));
         assertEquals(0, BarSettings.DEFAULT.withClockGap(-3).clockGap());
         assertEquals(16, BarSettings.DEFAULT.withClockGap(99).clockGap());
         assertEquals(BarSettings.DEFAULT, BarSettings.decode("garbage"));
-        assertEquals(BarSettings.DEFAULT, BarSettings.decode("3\n1\nNOPE\n1\n100\n6"));
+        assertEquals(BarSettings.DEFAULT, BarSettings.decode("4\n1\nNOPE\n1\n6"));
         assertEquals(BarSettings.DEFAULT, BarSettings.decode(null));
+        // A version 4 value from a build with fewer icons fills the rest with 100%.
+        assertEquals(100, BarSettings.decode("4\n1\nEVERYWHERE\n1\n6\n80").scale(BarSettings.StatusIcon.NETWORK));
     }
 
     @Test
@@ -28,7 +34,11 @@ public class PresentationTest {
         BarSettings v2 = BarSettings.decode(String.join("\n", "2", "1", "PANEL", "SYSTEM", "1", "1", "0", "120", "0", ""));
         assertTrue(v2.enabled());
         assertEquals(BarSettings.BatteryPercent.PANEL, v2.batteryPercent());
-        assertEquals(BarSettings.DEFAULT_NETWORK_SCALE, v2.networkScale());
+        BarSettings v3 = BarSettings.decode(String.join("\n", "3", "1", "EVERYWHERE", "0", "130", "8"));
+        assertEquals(130, v3.scale(BarSettings.StatusIcon.NETWORK));
+        assertEquals(100, v3.scale(BarSettings.StatusIcon.SIGNAL));
+        assertEquals(8, v3.clockGap());
+        assertFalse(v3.networkType());
     }
 
     @Test

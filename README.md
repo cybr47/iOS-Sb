@@ -24,7 +24,7 @@ The module requires modern API 102 and framework Remote Preferences. The saved t
 | Enable iOS status bar | Applies or removes the iOS icons live. |
 | Battery percentage | **Show only in Quick Settings**, **Show everywhere** or **Hide everywhere**. The battery icon is always shown. |
 | Show 4G / 5G on mobile data | Shows the network type after the signal bars when Wi-Fi is off and mobile data is on. |
-| 4G / 5G size | 50% to 150%, 100% by default. |
+| Resize status icons | Pick Mobile signal, 4G / 5G, Wi-Fi, Airplane mode, Battery or Battery percentage from the menu, then set it from 50% to 150% with the slider (100% by default). Applies to both bars. |
 | Gap between clock and notification icons | 0 to 16 dp, 6 dp by default. |
 
 Both previews use the same icon view that runs in System UI. Charging (green) takes precedence over power saving (yellow), which takes precedence over red at 20% or less.

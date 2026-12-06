@@ -32,6 +32,7 @@ public final class IosCluster extends View {
     private int tint = Color.WHITE;
     private boolean airplane, cellular, wifi;
     private String network = "", percent = "";
+    private float baseIcon, baseWifi, baseText;
     private float signalH, airplaneH, wifiH, batteryH, percentSize, networkSize, contentWidth;
 
     public IosCluster(Context context, boolean panel) {
@@ -74,12 +75,21 @@ public final class IosCluster extends View {
     }
 
     private void dimensions() {
-        signalH = dp(11.6f);
-        airplaneH = dp(11.6f);
-        wifiH = dp(10.6f);
-        batteryH = dp(11.6f);
-        percentSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12.5f,
+        baseIcon = dp(11.6f);
+        baseWifi = dp(10.6f);
+        baseText = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12.5f,
                 getResources().getDisplayMetrics());
+        sizes();
+    }
+
+    /** Applies the per-icon sizes from "Resize status icons". */
+    private void sizes() {
+        signalH = baseIcon * settings.factor(BarSettings.StatusIcon.SIGNAL);
+        airplaneH = baseIcon * settings.factor(BarSettings.StatusIcon.AIRPLANE);
+        wifiH = baseWifi * settings.factor(BarSettings.StatusIcon.WIFI);
+        batteryH = baseIcon * settings.factor(BarSettings.StatusIcon.BATTERY);
+        percentSize = baseText * settings.factor(BarSettings.StatusIcon.PERCENT);
+        networkSize = baseText * settings.factor(BarSettings.StatusIcon.NETWORK);
     }
 
     private void update() {
@@ -89,7 +99,7 @@ public final class IosCluster extends View {
         cellular = radio.showsCellular(panel);
         wifi = radio.wifi();
         network = radio.mobileText(panel, settings.networkType());
-        networkSize = percentSize * settings.networkScale() / 100f;
+        sizes();
         percent = settings.batteryPercent().shows(panel) ? state.battery().level() + "%" : "";
 
         float width = 0;

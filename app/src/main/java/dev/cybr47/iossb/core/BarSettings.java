@@ -2,28 +2,41 @@ package dev.cybr47.iossb.core;
 
 import android.content.SharedPreferences;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Module preferences.
  *
  * @param enabled        master switch
  * @param batteryPercent where the percentage next to the battery is shown
  * @param networkType    show 4G / 5G next to the mobile signal while on mobile data
- * @param networkScale   4G / 5G text size, 50 to 150 percent
  * @param clockGap       gap between the clock and the notification icons, in dp
+ * @param scales         size of each {@link StatusIcon}, 50 to 150 percent, in enum order
  */
 public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolean networkType,
-                          int networkScale, int clockGap) {
+                          int clockGap, List<Integer> scales) {
     public static final String GROUP = "status_bar";
     public static final String KEY = "settings";
-    public static final int MIN_NETWORK_SCALE = 50, MAX_NETWORK_SCALE = 150, DEFAULT_NETWORK_SCALE = 100;
+    public static final int MIN_SCALE = 50, MAX_SCALE = 150, DEFAULT_SCALE = 100;
     public static final int MIN_CLOCK_GAP = 0, MAX_CLOCK_GAP = 16, DEFAULT_CLOCK_GAP = 6;
     public static final BarSettings DEFAULT = new BarSettings(true, BatteryPercent.EVERYWHERE, true,
-            DEFAULT_NETWORK_SCALE, DEFAULT_CLOCK_GAP);
+            DEFAULT_CLOCK_GAP, List.of());
 
-    public BarSettings {
-        if (batteryPercent == null) batteryPercent = BatteryPercent.EVERYWHERE;
-        networkScale = clamp(networkScale, MIN_NETWORK_SCALE, MAX_NETWORK_SCALE);
-        clockGap = clamp(clockGap, MIN_CLOCK_GAP, MAX_CLOCK_GAP);
+    /** Icons the module draws, in the order the resize menu lists them. */
+    public enum StatusIcon {
+        SIGNAL("Mobile signal"),
+        NETWORK("4G / 5G"),
+        WIFI("Wi-Fi"),
+        AIRPLANE("Airplane mode"),
+        BATTERY("Battery"),
+        PERCENT("Battery percentage");
+
+        public final String label;
+
+        StatusIcon(String label) {
+            this.label = label;
+        }
     }
 
     public enum BatteryPercent {
@@ -34,43 +47,78 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         }
     }
 
+    public BarSettings {
+        if (batteryPercent == null) batteryPercent = BatteryPercent.EVERYWHERE;
+        clockGap = clamp(clockGap, MIN_CLOCK_GAP, MAX_CLOCK_GAP);
+        List<Integer> normalized = new ArrayList<>(StatusIcon.values().length);
+        for (int i = 0; i < StatusIcon.values().length; i++) {
+            Integer value = scales != null && i < scales.size() ? scales.get(i) : null;
+            normalized.add(clamp(value == null ? DEFAULT_SCALE : value, MIN_SCALE, MAX_SCALE));
+        }
+        scales = List.copyOf(normalized);
+    }
+
+    public int scale(StatusIcon icon) {
+        return scales.get(icon.ordinal());
+    }
+
+    /** Multiplier for drawing, 0.5 to 1.5. */
+    public float factor(StatusIcon icon) {
+        return scale(icon) / 100f;
+    }
+
+    public BarSettings withScale(StatusIcon icon, int value) {
+        List<Integer> next = new ArrayList<>(scales);
+        next.set(icon.ordinal(), value);
+        return new BarSettings(enabled, batteryPercent, networkType, clockGap, next);
+    }
+
     public BarSettings withEnabled(boolean value) {
-        return new BarSettings(value, batteryPercent, networkType, networkScale, clockGap);
+        return new BarSettings(value, batteryPercent, networkType, clockGap, scales);
     }
 
     public BarSettings withBatteryPercent(BatteryPercent value) {
-        return new BarSettings(enabled, value, networkType, networkScale, clockGap);
+        return new BarSettings(enabled, value, networkType, clockGap, scales);
     }
 
     public BarSettings withNetworkType(boolean value) {
-        return new BarSettings(enabled, batteryPercent, value, networkScale, clockGap);
-    }
-
-    public BarSettings withNetworkScale(int value) {
-        return new BarSettings(enabled, batteryPercent, networkType, value, clockGap);
+        return new BarSettings(enabled, batteryPercent, value, clockGap, scales);
     }
 
     public BarSettings withClockGap(int value) {
-        return new BarSettings(enabled, batteryPercent, networkType, networkScale, value);
+        return new BarSettings(enabled, batteryPercent, networkType, value, scales);
     }
 
     public static BarSettings read(SharedPreferences preferences) {
         return decode(preferences.getString(KEY, ""));
     }
 
+    /** Version 4: switch, percentage, network type, clock gap, then one scale per StatusIcon. */
     public String encode() {
-        return String.join("\n", "3", flag(enabled), batteryPercent.name(), flag(networkType),
-                Integer.toString(networkScale), Integer.toString(clockGap));
+        List<String> fields = new ArrayList<>(List.of("4", flag(enabled), batteryPercent.name(),
+                flag(networkType), Integer.toString(clockGap)));
+        for (int value : scales) fields.add(Integer.toString(value));
+        return String.join("\n", fields);
     }
 
-    /** Reads version 3, and keeps the master switch and percentage mode from versions 1 and 2. */
+    /**
+     * Reads version 4. Version 3 keeps everything and maps its 4G / 5G size to {@link
+     * StatusIcon#NETWORK}; versions 1 and 2 keep the switch and percentage mode.
+     */
     public static BarSettings decode(String value) {
         if (value == null) return DEFAULT;
         String[] fields = value.split("\n");
         try {
+            if (fields.length >= 5 && fields[0].equals("4")) {
+                List<Integer> scales = new ArrayList<>();
+                for (int i = 5; i < fields.length; i++) scales.add(Integer.parseInt(fields[i]));
+                return new BarSettings(fields[1].equals("1"), BatteryPercent.valueOf(fields[2]),
+                        fields[3].equals("1"), Integer.parseInt(fields[4]), scales);
+            }
             if (fields.length == 6 && fields[0].equals("3")) {
                 return new BarSettings(fields[1].equals("1"), BatteryPercent.valueOf(fields[2]),
-                        fields[3].equals("1"), Integer.parseInt(fields[4]), Integer.parseInt(fields[5]));
+                        fields[3].equals("1"), Integer.parseInt(fields[5]), List.of())
+                        .withScale(StatusIcon.NETWORK, Integer.parseInt(fields[4]));
             }
             if (fields.length >= 3 && (fields[0].equals("1") || fields[0].equals("2"))) {
                 return DEFAULT.withEnabled(fields[1].equals("1"))
