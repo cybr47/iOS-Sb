@@ -43,6 +43,8 @@ final class NotificationCorners {
     private static final String BACKGROUND = ROW + "NotificationBackgroundView";
     /** Background radius under the clip; any value up to 1 keeps the circle outside the squircle. */
     private static final float UNDER_CLIP = 0.85f;
+    private static final String MEDIA_CORNERS = SamsungSymbols.SYS + "media.QSMediaCornerRoundedView";
+    private final Path mediaClip = new Path();
     private static final String BLUR = "com.android.internal.graphics.drawable.BackgroundBlurDrawable";
     /**
      * Circular radius, relative to the continuous radius, whose rounded rectangle lies inside
@@ -136,7 +138,59 @@ final class NotificationCorners {
             }
         });
         installBlur();
+        try {
+            installMedia();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            runtime.problem("Unable to hook the music card corners", error);
+        }
         deoptimizeCallers();
+    }
+
+    /**
+     * The music card (Samsung's media player, in the shade as a notification row and in Quick
+     * Settings) sits inside {@code QSMediaCornerRoundedView}. Its {@code draw} clips everything
+     * to {@code addRoundRect(mRect, mRadius)}, with {@code mRadius} read once from a dimen, so
+     * none of the notification hooks reach it. While custom corners are on, this clips to the
+     * scaled radius (continuous when enabled) instead and lets Samsung's draw skip its own clip.
+     */
+    private void installMedia() throws ReflectiveOperationException {
+        Class<?> type = runtime.symbols.type(MEDIA_CORNERS);
+        Field round = SamsungSymbols.field(type, "mIsCornerRound");
+        Field radius = SamsungSymbols.field(type, "mRadius");
+        Field height = SamsungSymbols.field(type, "mHeight");
+        Field rect = SamsungSymbols.field(type, "mRect");
+        runtime.intercept(type.getDeclaredMethod("draw", Canvas.class), chain -> {
+            View view = (View) chain.getThisObject();
+            BarSettings settings = active();
+            if (settings == null || !round.getBoolean(view)) return chain.proceed();
+            seen("music card clip", settings);
+            // Same area Samsung clips: its clip bounds once set, otherwise the whole view.
+            android.graphics.RectF area = (android.graphics.RectF) rect.get(view);
+            float left = 0, top = 0, right = view.getWidth(), bottom = view.getHeight();
+            if (height.getInt(view) != 0 && area.height() != 0) {
+                left = area.left;
+                top = area.top;
+                right = area.right;
+                bottom = area.bottom;
+            }
+            float r = radius.getInt(view) * settings.notificationRoundness() / 100f;
+            if (settings.continuousCorners()) {
+                ContinuousCorners.set(mediaClip, left, top, right, bottom, r, r, ContinuousCorners.IOS_SMOOTHING);
+            } else {
+                mediaClip.reset();
+                mediaClip.addRoundRect(left, top, right, bottom, r, r, Path.Direction.CW);
+            }
+            Canvas canvas = (Canvas) chain.getArg(0);
+            int saved = canvas.save();
+            round.setBoolean(view, false);
+            try {
+                canvas.clipPath(mediaClip);
+                return chain.proceed();
+            } finally {
+                round.setBoolean(view, true);
+                canvas.restoreToCount(saved);
+            }
+        });
     }
 
     /**
