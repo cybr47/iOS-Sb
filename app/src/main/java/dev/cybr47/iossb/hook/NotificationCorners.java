@@ -31,7 +31,8 @@ import java.util.WeakHashMap;
  * <li>{@code ExpandableOutlineView.getRoundedRectPath(int, int, int, int, float, float, Path)}
  * builds the path behind both the view outline (shadow) and the content clip.</li>
  * <li>{@code NotificationBackgroundView.setRadius(float top, float bottom)} feeds the card
- * background, a {@code SeslRecoilDrawable} (the white pressed overlay).</li>
+ * background, a {@code SeslRecoilDrawable} (the white pressed overlay), whose layers take
+ * {@code mCornerRadii} in {@code updateBackgroundRadii}.</li>
  * <li>Under {@code NotiRune.NOTI_STYLE_ENR_WINDOW_BLUR} the card you see is the background
  * view's own {@code View} background, a framework {@code BackgroundBlurDrawable}: it fills the
  * tint through {@code mRectPath} and hands a rounded blur region to SurfaceFlinger. Its radius
@@ -64,8 +65,6 @@ final class NotificationCorners {
     private final SystemUiRuntime runtime;
     /** Notification background view to its corner state. */
     private final WeakHashMap<View, Card> cards = new WeakHashMap<>();
-    /** Pressed-overlay drawable to the background view that owns it. */
-    private final WeakHashMap<Drawable, View> owners = new WeakHashMap<>();
     /** Blur drawable to the background view it belongs to. */
     private final WeakHashMap<Drawable, View> blurOwners = new WeakHashMap<>();
     /** One UI's own blur radii (8 floats), restored when corners are reset. */
@@ -73,6 +72,7 @@ final class NotificationCorners {
     private final WeakHashMap<View, MediaCard> media = new WeakHashMap<>();
 
     private Field background, dontModify, mediaPadding, backgroundNormal;
+    private Class<?> backgroundType;
     private Method setRadius;
     private Class<?> blurType;
     private Field blurPath;
@@ -88,6 +88,7 @@ final class NotificationCorners {
     }
 
     void install() throws ReflectiveOperationException {
+        backgroundType = runtime.symbols.type(BACKGROUND);
         background = runtime.symbols.field(BACKGROUND, "mBackground");
         dontModify = runtime.symbols.field(BACKGROUND, "mDontModifyCorners");
         mediaPadding = runtime.symbols.field(BACKGROUND, "mediaPadding");
@@ -130,21 +131,17 @@ final class NotificationCorners {
             card.top = card.askedTop * factor;
             card.bottom = card.askedBottom * factor;
             float drawn = card.continuous ? UNDER_CLIP : 1f;
-            Object result = chain.proceed(new Object[] {card.top * drawn, card.bottom * drawn});
-            track(view);
-            return result;
-        });
-
-        runtime.intercept(runtime.symbols.method(BACKGROUND, "updateBackgroundRadii"), chain -> {
-            Object result = chain.proceed();
-            track((View) chain.getThisObject());
-            return result;
+            return chain.proceed(new Object[] {card.top * drawn, card.bottom * drawn});
         });
 
         runtime.intercept(runtime.symbols.method("androidx.appcompat.graphics.drawable.SeslRecoilDrawable",
                 "draw", Canvas.class), chain -> {
             Drawable drawable = (Drawable) chain.getThisObject();
-            View owner = owners.get(drawable);
+            // One UI sets the background view as the pressed layer's callback whenever it installs
+            // one (setCustomBackground), including paths compiled inline that no hook sees, so the
+            // owner is always found and the layer always gets the card's shape.
+            View owner = drawable.getCallback() instanceof View view && backgroundType.isInstance(view)
+                    ? view : null;
             Card card = owner == null ? null : cards.get(owner);
             if (card == null || !card.custom || !card.continuous
                     || dontModify.getBoolean(owner) || background.get(owner) != drawable) {
@@ -300,7 +297,7 @@ final class NotificationCorners {
                     asked[i] = (Float) chain.getArg(count == 1 ? 0 : count == 4 ? i / 2 : i);
                 }
                 blurOriginal.put(blur, asked);
-                card.blurApplied = false;
+                card.blur = null;
                 syncBlur(blur, card);
                 return null;
             });
@@ -319,7 +316,14 @@ final class NotificationCorners {
         });
     }
 
-    /** Pushes the card's radii to its blur, or restores One UI's once custom corners are off. */
+    /**
+     * Pushes the card's radii to its blur, or restores One UI's once custom corners are off.
+     *
+     * <p>One UI re-applies each row's blur through {@code View.semSetBlurInfo} (on long press,
+     * highlight and heads-up changes, among others), which can replace the blur or reset its
+     * radius inside framework code no hook sees. So every draw compares the blur's actual top and
+     * bottom radius (two field reads, no allocation) with the card's and re-applies on mismatch.
+     */
     private void syncBlur(Drawable blur, Card card) throws ReflectiveOperationException {
         if (card == null || !card.custom) {
             float[] original = blurOriginal.remove(blur);
@@ -327,7 +331,7 @@ final class NotificationCorners {
                 setBlurRadii(blur, original[0], original[1], original[2], original[3],
                         original[4], original[5], original[6], original[7]);
             }
-            if (card != null) card.blurApplied = false;
+            if (card != null) card.blur = null;
             return;
         }
         float top = card.top, bottom = card.bottom;
@@ -337,16 +341,19 @@ final class NotificationCorners {
             top = Math.min(top * BLUR_INSIDE, budget);
             bottom = Math.min(bottom * BLUR_INSIDE, budget);
         }
-        if (card.blurApplied && card.blurTop == top && card.blurBottom == bottom) return;
-        if (!blurOriginal.containsKey(blur)) {
+        float actualTop = blurFields[0].getFloat(blur), actualBottom = blurFields[4].getFloat(blur);
+        if (card.blur == blur && actualTop == top && actualBottom == bottom) return;
+        // Anything other than what was last applied to this blur came from One UI: keep it to restore.
+        if (card.blur != blur || actualTop != card.blurTop || actualBottom != card.blurBottom
+                || !blurOriginal.containsKey(blur)) {
             float[] original = new float[8];
             for (int i = 0; i < 8; i++) original[i] = blurFields[i].getFloat(blur);
             blurOriginal.put(blur, original);
         }
         setBlurRadii(blur, top, top, top, top, bottom, bottom, bottom, bottom);
+        card.blur = blur;
         card.blurTop = top;
         card.blurBottom = bottom;
-        card.blurApplied = true;
     }
 
     private void setBlurRadii(Drawable blur, float tlx, float tly, float trx, float try_, float blx, float bly,
@@ -385,13 +392,6 @@ final class NotificationCorners {
         }
     }
 
-    /** Remembers which drawable belongs to which card so the draw hook ignores other recoil drawables. */
-    private void track(View view) throws IllegalAccessException {
-        if (background.get(view) instanceof Drawable drawable && owners.get(drawable) != view) {
-            owners.put(drawable, view);
-        }
-    }
-
     /** True for the shade's music card row (its background view is inset by {@code mediaPadding}). */
     private boolean isMediaRow(Object view) throws IllegalAccessException {
         if (!backgroundNormal.getDeclaringClass().isInstance(view)) return false;
@@ -413,7 +413,9 @@ final class NotificationCorners {
     /** Corner state of one notification background view. */
     private static final class Card {
         float askedTop = Float.NaN, askedBottom = Float.NaN, top, bottom, blurTop, blurBottom;
-        boolean custom, continuous, blurApplied;
+        boolean custom, continuous;
+        /** The blur the radii were last applied to; null forces the next sync. */
+        Drawable blur;
         final CornerPath overlay = new CornerPath(), tint = new CornerPath();
     }
 

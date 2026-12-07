@@ -58,7 +58,7 @@ Continuous corners follow Figma's corner-smoothing construction at 60% smoothing
 
 The hooks run inside SystemUI for as long as the phone is on, so:
 
-* Draw-time hooks keep per-view state in weak maps and rebuild corner paths only when bounds or radii change; `ContinuousCorners` allocates nothing. The blur's radii are pushed only when they differ from what was last applied.
+* Draw-time hooks keep per-view state in weak maps and rebuild corner paths only when bounds or radii change; `ContinuousCorners` allocates nothing. Each draw reads the blur's top and bottom radius (two field reads, no allocation) and re-applies the card's only when they differ: One UI re-applies row blurs through `View.semSetBlurInfo` (long press, highlight, heads-up), which can replace the blur or reset its radius in framework code no hook sees, so a cache of what was applied is not enough (0.4.1–0.4.3 used one, and cards reverted to stock after a long press or a half swipe). The pressed layer's card is found through its drawable callback, which One UI sets to the background view whenever it installs a new pressed layer, so it always takes the card's shape.
 * A settings change re-applies radii once (`setRadius` with One UI's last requested values, then invalidating the rows and music cards), instead of checking settings in every frame.
 * The home bar's pre-draw callback only compares the clock typeface and gap; the dark-area tint lookup (reflection) runs when the dark areas or the cluster's position change.
 * The broadcast receiver listens only to battery, power saving, airplane mode and Wi-Fi state. Frequent RSSI broadcasts skip the Wi-Fi binder queries while SystemUI's own Wi-Fi model supplies the level, and battery broadcasts do not query power saving.
