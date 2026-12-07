@@ -92,6 +92,27 @@ final class OneUi {
         return new RippleDrawable(ColorStateList.valueOf(ripple), null, rounded(0xff000000, 0));
     }
 
+    /**
+     * Round tone-on-tone step button (One UI's stepper style) showing {@code symbol}, used
+     * beside fine-step sliders.
+     */
+    TextView stepButton(String symbol, String description) {
+        TextView button = text(symbol, 22, accent, 500);
+        button.setGravity(android.view.Gravity.CENTER);
+        button.setIncludeFontPadding(false);
+        button.setContentDescription(description);
+        button.setClickable(true);
+        button.setFocusable(true);
+        GradientDrawable fill = new GradientDrawable();
+        fill.setShape(GradientDrawable.OVAL);
+        fill.setColor(toneOnTone);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setShape(GradientDrawable.OVAL);
+        mask.setColor(0xff000000);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple), fill, mask));
+        return button;
+    }
+
     // ---- Page structure ----------------------------------------------------------------------
 
     /** Bold 13 sp list subheader above a card (Widget.AppCompat.TextView.ListSeparator). */

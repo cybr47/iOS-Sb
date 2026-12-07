@@ -217,7 +217,8 @@ public final class SettingsActivity extends Activity {
         resize.addView(sizeBlock);
         iconLabel = ui.title("");
         sizeBlock.addView(iconLabel);
-        iconScale = slider(sizeBlock, "Icon size", BarSettings.MIN_SCALE, BarSettings.MAX_SCALE, 5, value -> {
+        iconScale = fineSlider(sizeBlock, "Icon size", BarSettings.MIN_SCALE * BarSettings.TENTHS,
+                BarSettings.MAX_SCALE * BarSettings.TENTHS, value -> {
             iconLabel.setText(scaleText(selectedIcon, value));
             save(connection.settings().withScale(selectedIcon, value));
         });
@@ -227,7 +228,8 @@ public final class SettingsActivity extends Activity {
         resize.addView(offsetBlock);
         offsetLabel = ui.title("");
         offsetBlock.addView(offsetLabel);
-        iconOffset = slider(offsetBlock, "Icon height", -BarSettings.MAX_OFFSET, BarSettings.MAX_OFFSET, 1, value -> {
+        iconOffset = fineSlider(offsetBlock, "Icon height", -BarSettings.MAX_OFFSET * BarSettings.TENTHS,
+                BarSettings.MAX_OFFSET * BarSettings.TENTHS, value -> {
             offsetLabel.setText(offsetText(selectedIcon, value));
             save(connection.settings().withOffset(selectedIcon, value));
         });
@@ -236,8 +238,8 @@ public final class SettingsActivity extends Activity {
         resize.addView(iconGapBlock);
         iconGapLabel = ui.title("");
         iconGapBlock.addView(iconGapLabel);
-        iconGap = slider(iconGapBlock, "Gap before icon", BarSettings.MIN_ICON_GAP, BarSettings.MAX_ICON_GAP, 1,
-                value -> {
+        iconGap = fineSlider(iconGapBlock, "Gap before icon", BarSettings.MIN_ICON_GAP * BarSettings.TENTHS,
+                BarSettings.MAX_ICON_GAP * BarSettings.TENTHS, value -> {
                     iconGapLabel.setText(iconGapText(selectedIcon, value));
                     save(connection.settings().withGap(selectedIcon, value));
                 });
@@ -251,8 +253,9 @@ public final class SettingsActivity extends Activity {
             showIconScale();
         }));
         page.caption("Pick an icon, then set its size (50% to 150%), its height (up to 16 dp up or down "
-                + "from the centre) and the gap to its left (0 to 16 dp). Both bars and the previews use "
-                + "the same values. When the icon is the first of the iOS group, its gap moves the whole group "
+                + "from the centre) and the gap to its left (0 to 16 dp), in steps of 0.1. Drag a slider for "
+                + "big changes; tap − or + for a 0.1 step, or hold it to keep stepping. Both bars and the "
+                + "previews use the same values. When the icon is the first of the iOS group, its gap moves the whole group "
                 + "towards or away from One UI's own system icons (such as NFC) by the same amount.");
 
         LinearLayout clockSection = page.section("Clock");
@@ -407,36 +410,48 @@ public final class SettingsActivity extends Activity {
         updatePreviews();
     }
 
-    private static String scaleText(BarSettings.StatusIcon icon, int value) {
-        return icon.label + " size: " + value + "%" + (value == BarSettings.DEFAULT_SCALE ? " (default)" : "");
+    /** A value in tenths with one decimal and no sign: 85 is "8.5". */
+    static String tenths(int value) {
+        int magnitude = Math.abs(value);
+        return magnitude / 10 + "." + magnitude % 10;
+    }
+
+    /** @param value size in tenths of a percent */
+    static String scaleText(BarSettings.StatusIcon icon, int value) {
+        return icon.label + " size: " + tenths(value) + "%"
+                + (value == BarSettings.DEFAULT_SCALE * BarSettings.TENTHS ? " (default)" : "");
     }
 
     /**
-     * Height as a share of the 16 dp range, with the distance in brackets: "+50% (+8 dp)" is
-     * 8 dp up, "-100% (-16 dp)" is 16 dp down, 0 is the centre.
+     * Height as a share of the 16 dp range, with the distance in brackets: "+50.0% (+8.0 dp)" is
+     * 8 dp up, "-100.0% (-16.0 dp)" is 16 dp down, 0 is the centre.
+     *
+     * @param value offset in tenths of a dp
      */
     static String offsetText(BarSettings.StatusIcon icon, int value) {
         String sign = value > 0 ? "+" : value < 0 ? "-" : "";
-        int percent = Math.round(Math.abs(value) * 100f / BarSettings.MAX_OFFSET);
-        return icon.label + " height: " + sign + percent + "% (" + sign + Math.abs(value) + " dp)"
+        int percent = Math.round(Math.abs(value) * 1000f / (BarSettings.MAX_OFFSET * BarSettings.TENTHS));
+        return icon.label + " height: " + sign + tenths(percent) + "% (" + sign + tenths(value) + " dp)"
                 + (value == 0 ? " · centre" : "");
     }
 
+    /** @param value gap in tenths of a dp */
     static String iconGapText(BarSettings.StatusIcon icon, int value) {
-        return icon.label + " gap: " + value + " dp" + (value == icon.defaultGap ? " (default)" : "");
+        return icon.label + " gap: " + tenths(value) + " dp"
+                + (value == icon.defaultGap * BarSettings.TENTHS ? " (default)" : "");
     }
 
     /** Shows the selected icon's size, height and gap on the three sliders. */
     private void showIconScale() {
         BarSettings current = connection.settings();
-        int value = current.scale(selectedIcon);
-        int offset = current.offset(selectedIcon);
-        int gap = current.gap(selectedIcon);
+        int value = current.scaleTenths(selectedIcon);
+        int offset = current.offsetTenths(selectedIcon);
+        int gap = current.gapTenths(selectedIcon);
         boolean wasApplying = applying;
         applying = true;
-        iconScale.setProgress((value - BarSettings.MIN_SCALE) / 5);
-        iconOffset.setProgress(offset + BarSettings.MAX_OFFSET);
-        iconGap.setProgress(gap - BarSettings.MIN_ICON_GAP);
+        iconScale.setProgress(value - BarSettings.MIN_SCALE * BarSettings.TENTHS);
+        iconOffset.setProgress(offset + BarSettings.MAX_OFFSET * BarSettings.TENTHS);
+        iconGap.setProgress(gap - BarSettings.MIN_ICON_GAP * BarSettings.TENTHS);
         applying = wasApplying;
         iconScale.setContentDescription(selectedIcon.label + " size");
         iconOffset.setContentDescription(selectedIcon.label + " height");
@@ -529,6 +544,72 @@ public final class SettingsActivity extends Activity {
         params.setMarginEnd(-ui.dp(8));
         parent.addView(bar, params);
         return bar;
+    }
+
+    /**
+     * Slider in steps of 1 from {@code min} to {@code max} (tenths), between − and + buttons that
+     * step by one: a tap for a single 0.1 step, holding to repeat. Dragging covers large changes;
+     * the buttons make every 0.1 reachable on a phone-width track.
+     */
+    private SeekBar fineSlider(LinearLayout parent, String description, int min, int max, IntConsumer changed) {
+        SeekBar bar = ui.seekBar();
+        bar.setMax(max - min);
+        bar.setKeyProgressIncrement(1);
+        bar.setContentDescription(description);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser) changed.accept(min + progress);
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setClipToPadding(false);
+        row.setClipChildren(false);
+        int size = ui.dp(36);
+        row.addView(stepper(bar, min, -1, "−", description + ", 0.1 less", changed), new LinearLayout.LayoutParams(size, size));
+        LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(0, -2, 1f);
+        track.setMarginStart(ui.dp(4));
+        track.setMarginEnd(ui.dp(4));
+        row.addView(bar, track);
+        row.addView(stepper(bar, min, 1, "+", description + ", 0.1 more", changed), new LinearLayout.LayoutParams(size, size));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = ui.dp(8);
+        parent.addView(row, params);
+        return bar;
+    }
+
+    /** A − or + button for {@link #fineSlider}: steps once on tap, repeats while held. */
+    private TextView stepper(SeekBar bar, int min, int direction, String symbol, String description,
+                             IntConsumer changed) {
+        TextView button = ui.stepButton(symbol, description);
+        Runnable step = () -> {
+            int next = Math.max(0, Math.min(bar.getMax(), bar.getProgress() + direction));
+            if (next == bar.getProgress()) return;
+            bar.setProgress(next);
+            changed.accept(min + next);
+        };
+        Runnable repeat = new Runnable() {
+            @Override public void run() {
+                step.run();
+                button.postDelayed(this, 60);
+            }
+        };
+        button.setOnClickListener(view -> step.run());
+        button.setOnLongClickListener(view -> {
+            button.post(repeat);
+            return true;
+        });
+        button.setOnTouchListener((view, event) -> {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                button.removeCallbacks(repeat);
+            }
+            return false;
+        });
+        return button;
     }
 
     private OneUi.SwitchRow toggle(LinearLayout card, String label, String summary, Consumer<Boolean> selected) {

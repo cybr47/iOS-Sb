@@ -34,6 +34,11 @@ public final class IosCluster extends View {
     private String network = "", percent = "";
     private float baseIcon, baseWifi, baseText;
     private int leading;
+    /**
+     * Part of the first icon's shift below one pixel: the start margin holds whole pixels, so
+     * this is drawn as an offset inside the cluster (0 to 1 px) to keep 0.1 dp steps exact.
+     */
+    private float leadingFraction;
     private float signalH, airplaneH, wifiH, batteryH, percentSize, networkSize, contentWidth;
 
     public IosCluster(Context context, boolean panel) {
@@ -103,6 +108,7 @@ public final class IosCluster extends View {
         sizes();
         percent = settings.batteryPercent().shows(panel) ? state.battery().level() + "%" : "";
 
+        float oldFraction = leadingFraction;
         float width = layout(null, null);
         float old = contentWidth;
         contentWidth = width;
@@ -116,13 +122,13 @@ public final class IosCluster extends View {
         if (state.battery().charging()) description.append(", charging");
         setContentDescription(description);
 
-        if (Math.ceil(old) != Math.ceil(contentWidth)) requestLayout();
+        if (Math.ceil(old + oldFraction) != Math.ceil(contentWidth + leadingFraction)) requestLayout();
         invalidate();
     }
 
     @Override
     protected void onMeasure(int widthSpec, int heightSpec) {
-        int width = (int) Math.ceil(contentWidth) + getPaddingLeft() + getPaddingRight();
+        int width = (int) Math.ceil(contentWidth + leadingFraction) + getPaddingLeft() + getPaddingRight();
         int height = MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED
                 ? Math.round(dp(20)) : MeasureSpec.getSize(heightSpec);
         setMeasuredDimension(resolveSize(width, widthSpec), height);
@@ -131,7 +137,14 @@ public final class IosCluster extends View {
     @Override
     protected void onDraw(Canvas canvas) {
         if (state == null) return;
+        if (leadingFraction == 0f) {
+            layout(canvas, state.radio());
+            return;
+        }
+        int saved = canvas.save();
+        canvas.translate(leadingFraction, 0);
         layout(canvas, state.radio());
+        canvas.restoreToCount(saved);
     }
 
     /**
@@ -192,14 +205,17 @@ public final class IosCluster extends View {
         }
         if (canvas != null) glyphs.battery(canvas, x, y(BarSettings.StatusIcon.BATTERY), batteryH, tint, state.battery());
         x += IosGlyphs.batteryWidth(batteryH);
-        leading = Math.round(change(first));
+        float shift = change(first);
+        leading = (int) Math.floor(shift);
+        leadingFraction = shift - leading;
         return x - start;
     }
 
     /**
      * Extra space, in px, between One UI's system icons and the first icon of the group: how
      * far that icon's gap is from its default. Negative values pull the group closer than stock.
-     * The bars apply it as the cluster's start margin.
+     * The bars apply it as the cluster's start margin, in whole pixels; the remainder is drawn
+     * inside the cluster.
      */
     public int leadingShift() {
         return leading;
