@@ -36,6 +36,8 @@ import java.util.function.Consumer;
  * <li>{@code TintedIconManager.setTint}: follow the header's icon colour;</li>
  * <li>{@code BatteryControllerImpl.onReceive / updatePowerSave}: battery state;</li>
  * <li>constructors of {@code JavaAdapter} and {@code WifiRepositoryImpl}: Wi-Fi level;</li>
+ * <li>{@code HomeStatusBarViewModelImpl$shouldHomeStatusBarBeVisible$1.invoke}: keep the bar
+ * visible during One UI's charging animation, see {@link #installChargingAnimation()};</li>
  * <li>notification corner hooks, see {@link NotificationCorners}.</li>
  * </ul>
  */
@@ -43,6 +45,8 @@ final class SystemUiRuntime {
     private static final String MAIN = SamsungSymbols.PHONE + "PhoneStatusBarViewController";
     private static final String CORE = SamsungSymbols.SYS + "util.ViewController";
     private static final String WIFI_BINDER = SamsungSymbols.SYS + "util.kotlin.JavaAdapter";
+    private static final String HOME_VISIBLE = SamsungSymbols.SYS
+            + "statusbar.pipeline.shared.ui.viewmodel.HomeStatusBarViewModelImpl$shouldHomeStatusBarBeVisible$1";
 
     final SamsungSymbols symbols;
     private final StatusBarModule module;
@@ -113,10 +117,30 @@ final class SystemUiRuntime {
         });
 
         resolve("Wi-Fi state", this::installWifi);
+        resolve("charging animation", this::installChargingAnimation);
         resolve("notification corners", () -> {
             NotificationCorners hooks = new NotificationCorners(this);
             hooks.install();
             corners = hooks;
+        });
+    }
+
+    /**
+     * When a charger is plugged in, One UI plays its charging animation on its own battery icon
+     * and hides the whole home status bar meanwhile ({@code shouldHideStatusBarForChargingVI}).
+     * With the iOS battery in place that animation has nothing to draw on, so all that was left
+     * was the bar disappearing for a second or two. The visibility combiner gets the flag as its
+     * fifth argument ({@code isHomeStatusBarAllowed, secureCamera, systemEvent, animationState,
+     * hideForChargingVI}); while the iOS bar is on it is passed as false. This runs only when
+     * one of those inputs changes, not per frame.
+     */
+    private void installChargingAnimation() throws ReflectiveOperationException {
+        Method combine = symbols.method(HOME_VISIBLE, "invoke", Object.class, Object.class, Object.class,
+                Object.class, Object.class, Object.class);
+        intercept(combine, chain -> {
+            if (!enabled() || !Boolean.TRUE.equals(chain.getArg(4))) return chain.proceed();
+            return chain.proceed(new Object[] {chain.getArg(0), chain.getArg(1), chain.getArg(2),
+                    chain.getArg(3), Boolean.FALSE, chain.getArg(5)});
         });
     }
 
