@@ -40,14 +40,19 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     public static final BarSettings DEFAULT = new BarSettings(true, BatteryPercent.EVERYWHERE, true,
             DEFAULT_CLOCK_GAP, List.of(), DEFAULT_ROUNDNESS, true, List.of(), List.of(), DEFAULT_ROUNDNESS);
 
-    /** Icons the module draws, in the order the resize menu lists them. */
+    /** Items of the resize menu, in its order: the iOS icons, then One UI's home clock. */
     public enum StatusIcon {
         SIGNAL("Mobile signal", 4),
         NETWORK("4G / 5G", 3),
         WIFI("Wi-Fi", 4),
         AIRPLANE("Airplane mode", 0),
         BATTERY("Battery", 3),
-        PERCENT("Battery percentage", 6);
+        PERCENT("Battery percentage", 6),
+        /**
+         * One UI's clock on the home status bar (not the Quick Settings or shade clock). Size and
+         * height only: its gap is "Gap between clock and notification icons".
+         */
+        CLOCK("Clock", 0, false);
 
         public final String label;
         /**
@@ -55,10 +60,17 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
          * icon of the group, so its gap separates it from One UI's own system icons.
          */
         public final int defaultGap;
+        /** Whether the icon has a gap slider. */
+        public final boolean hasGap;
 
         StatusIcon(String label, int defaultGap) {
+            this(label, defaultGap, true);
+        }
+
+        StatusIcon(String label, int defaultGap, boolean hasGap) {
             this.label = label;
             this.defaultGap = defaultGap;
+            this.hasGap = hasGap;
         }
     }
 

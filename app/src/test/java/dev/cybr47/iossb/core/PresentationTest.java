@@ -194,6 +194,28 @@ public class PresentationTest {
         assertEquals(40, migrated.mediaRoundness());
     }
 
+    @Test
+    public void clockHasSizeAndHeightButNoGap() {
+        assertFalse(BarSettings.StatusIcon.CLOCK.hasGap);
+        assertTrue(BarSettings.StatusIcon.WIFI.hasGap);
+        BarSettings value = BarSettings.DEFAULT.withScale(BarSettings.StatusIcon.CLOCK, 1125)
+                .withOffset(BarSettings.StatusIcon.CLOCK, -15);
+        BarSettings decoded = BarSettings.decode(value.encode());
+        assertEquals(value, decoded);
+        assertEquals(1.125f, decoded.factor(BarSettings.StatusIcon.CLOCK), 1e-6f);
+        assertEquals(-1.5f, decoded.offset(BarSettings.StatusIcon.CLOCK), 1e-6f);
+        assertEquals(1.5f, decoded.maxOffset(), 1e-6f);
+        // Settings saved before the clock existed (six icons) give it stock size and height.
+        String sixIcons = String.join("\n", "8", "1", "EVERYWHERE", "1", "6", "100", "1", "6",
+                "1000", "1000", "1000", "1000", "1000", "1000",
+                "0", "0", "0", "0", "0", "0",
+                "40", "30", "40", "0", "30", "60", "100");
+        BarSettings old = BarSettings.decode(sixIcons);
+        assertEquals(1000, old.scaleTenths(BarSettings.StatusIcon.CLOCK));
+        assertEquals(0, old.offsetTenths(BarSettings.StatusIcon.CLOCK));
+        assertEquals(BarSettings.DEFAULT, old);
+    }
+
     private static BarState.Radio radio(BarState.MobileService service, int wifi, boolean data) {
         return new BarState.Radio(service, 4, wifi, false, data, "5G");
     }

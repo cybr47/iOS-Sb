@@ -167,13 +167,9 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
      */
     private void unclip(boolean wanted) {
         if (wanted && unclipped.isEmpty()) {
-            for (ViewGroup group = host; group != null; ) {
-                unclipped.put(group, new boolean[] {group.getClipChildren(), group.getClipToPadding()});
-                group.setClipChildren(false);
-                group.setClipToPadding(false);
-                if (group == root || !(group.getParent() instanceof ViewGroup parent)) break;
-                group = parent;
-            }
+            unclipFrom(host);
+            ViewGroup extra = clipStart();
+            if (extra != null) unclipFrom(extra);
             root.invalidate();
         } else if (!wanted && !unclipped.isEmpty()) {
             unclipped.forEach((group, clip) -> {
@@ -183,6 +179,24 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
             unclipped.clear();
             root.invalidate();
         }
+    }
+
+    /** Stops {@code start} and its parents up to the bar's root from clipping their children. */
+    private void unclipFrom(ViewGroup start) {
+        for (ViewGroup group = start; group != null; ) {
+            if (!unclipped.containsKey(group)) {
+                unclipped.put(group, new boolean[] {group.getClipChildren(), group.getClipToPadding()});
+                group.setClipChildren(false);
+                group.setClipToPadding(false);
+            }
+            if (group == root || !(group.getParent() instanceof ViewGroup parent)) break;
+            group = parent;
+        }
+    }
+
+    /** Another container whose children can be moved vertically (the home clock's), or null. */
+    ViewGroup clipStart() {
+        return null;
     }
 
     boolean isBattery(View child) {

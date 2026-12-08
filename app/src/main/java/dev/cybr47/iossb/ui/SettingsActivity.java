@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.AdapterView;
 import android.widget.FrameLayout;
@@ -255,8 +256,9 @@ public final class SettingsActivity extends Activity {
         page.caption("Pick an icon, then set its size (50% to 150%), its height (up to 16 dp up or down "
                 + "from the centre) and the gap to its left (0 to 16 dp), in steps of 0.1. Drag a slider for "
                 + "big changes; tap − or + for a 0.1 step, or hold it to keep stepping. Both bars and the "
-                + "previews use the same values. When the icon is the first of the iOS group, its gap moves the whole group "
-                + "towards or away from One UI's own system icons (such as NFC) by the same amount.");
+                + "previews use the same values. Clock changes only the home status bar's clock, never the "
+                + "one in Quick Settings or the notification panel, and has size and height only. When the "
+                + "icon is the first of the iOS group, its gap moves the whole group towards or away from One UI's own system icons (such as NFC) by the same amount.");
 
         LinearLayout clockSection = page.section("Clock");
         LinearLayout gapBlock = ui.block("Gap between clock and notification icons");
@@ -458,7 +460,17 @@ public final class SettingsActivity extends Activity {
         iconGap.setContentDescription(selectedIcon.label + " gap");
         iconLabel.setText(scaleText(selectedIcon, value));
         offsetLabel.setText(offsetText(selectedIcon, offset));
-        iconGapLabel.setText(iconGapText(selectedIcon, gap));
+        // The clock has no gap slider of its own ("Gap between clock and notification icons").
+        boolean hasGap = selectedIcon.hasGap;
+        iconGapLabel.setText(hasGap ? iconGapText(selectedIcon, gap)
+                : "Gap: not available for the clock. Use \"Gap between clock and notification icons\" below.");
+        iconGapLabel.setAlpha(hasGap ? 1f : .38f);
+        View gapRow = (View) iconGap.getParent();
+        gapRow.setAlpha(hasGap ? 1f : .38f);
+        if (gapRow instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) group.getChildAt(i).setEnabled(hasGap);
+        }
+        iconGap.setFocusable(hasGap);
     }
 
     private static String gapText(int value) {

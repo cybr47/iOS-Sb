@@ -3,10 +3,13 @@ package dev.cybr47.iossb.hook;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.Typeface;
+import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import dev.cybr47.iossb.core.BarSettings;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -31,6 +34,11 @@ final class HomeBinding extends Binding {
     private int darkTint = Color.WHITE;
     private int originalGap = Integer.MIN_VALUE;
     private Typeface clockFace;
+    /**
+     * Clock text size (px) as One UI set it, the size the module last applied, and the clock's
+     * own vertical translation; -1 / NaN while the clock is untouched.
+     */
+    private float clockStockSize = -1, clockAppliedSize = -1, clockStockShift = Float.NaN;
     private boolean registered;
     /** The tint depends on where the cluster sits, so it is re-checked when it moves. */
     private final View.OnLayoutChangeListener moved = (view, left, top, right, bottom,
@@ -110,10 +118,47 @@ final class HomeBinding extends Binding {
     @Override
     void onActivate() {
         applyGap();
+        applyClock();
+    }
+
+    @Override
+    ViewGroup clipStart() {
+        return clock.getParent() instanceof ViewGroup parent ? parent : null;
+    }
+
+    /**
+     * "Resize status icons" for the clock: size scales the text size, so the clock's width and
+     * the notification icons after it follow; height is a vertical translation, positive up.
+     * Only this bar's clock is changed, never the Quick Settings or shade clock. One UI can set
+     * a new text size (font or display size changes); a size other than the one applied here is
+     * taken as its new stock size. Runs before each frame, so it only compares two floats unless
+     * something changed.
+     */
+    private void applyClock() {
+        BarSettings settings = runtime.settings();
+        float size = clock.getTextSize();
+        if (size != clockAppliedSize) clockStockSize = size;
+        float target = clockStockSize * settings.factor(BarSettings.StatusIcon.CLOCK);
+        if (target != size) clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, target);
+        clockAppliedSize = clock.getTextSize();
+        if (Float.isNaN(clockStockShift)) clockStockShift = clock.getTranslationY();
+        float shift = clockStockShift - settings.offset(BarSettings.StatusIcon.CLOCK)
+                * root.getResources().getDisplayMetrics().density;
+        if (clock.getTranslationY() != shift) clock.setTranslationY(shift);
+    }
+
+    private void restoreClock() {
+        if (clockStockSize > 0 && clock.getTextSize() == clockAppliedSize) {
+            clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, clockStockSize);
+        }
+        if (!Float.isNaN(clockStockShift)) clock.setTranslationY(clockStockShift);
+        clockStockSize = clockAppliedSize = -1;
+        clockStockShift = Float.NaN;
     }
 
     @Override
     void onDeactivate() {
+        restoreClock();
         if (originalGap == Integer.MIN_VALUE) return;
         if (clockContainer.getLayoutParams() instanceof ViewGroup.MarginLayoutParams params) {
             params.setMarginEnd(originalGap);
@@ -125,12 +170,14 @@ final class HomeBinding extends Binding {
     @Override
     void onUpdate() {
         applyGap();
+        applyClock();
         applyTint();
     }
 
     /**
      * Runs before every frame of the status bar, so it only compares cached values: the clock's
-     * typeface (Samsung swaps it on font changes) and the clock gap, which Samsung can reset.
+     * typeface (Samsung swaps it on font changes), the clock gap, size and height, which Samsung
+     * can reset.
      */
     @Override
     boolean onFrame() {
@@ -142,6 +189,7 @@ final class HomeBinding extends Binding {
         }
         // Never skip frames for the gap: if Samsung keeps resetting it, the bar must still draw.
         applyGap();
+        applyClock();
         return false;
     }
 

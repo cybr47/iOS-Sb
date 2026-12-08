@@ -60,6 +60,9 @@ final class PreviewBar extends LinearLayout {
             setAlpha(settings.enabled() ? 1f : .4f);
             return;
         }
+        // Same as the hook: the clock's text size and a vertical shift, positive up.
+        clock.setTextSize(14 * settings.factor(BarSettings.StatusIcon.CLOCK));
+        clock.setTranslationY(-settings.offset(BarSettings.StatusIcon.CLOCK) * density);
         LayoutParams params = (LayoutParams) gap.getLayoutParams();
         int width = Math.round(settings.clockGap() * density);
         if (params.width != width) {
