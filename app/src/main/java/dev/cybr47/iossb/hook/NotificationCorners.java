@@ -54,11 +54,6 @@ final class NotificationCorners {
     private static final String BLUR = "com.android.internal.graphics.drawable.BackgroundBlurDrawable";
     /** Background radius under the clip; any value up to 1 keeps the circle outside the squircle. */
     private static final float UNDER_CLIP = 0.85f;
-    /**
-     * Circular radius, relative to the continuous radius, whose rounded rectangle lies inside
-     * the 60%-smoothed continuous one (solved numerically: 1.5600).
-     */
-    static final float BLUR_INSIDE = 1.56f;
     /** Layers at least this share of the music card's size are treated as the card's own shape. */
     private static final float FULL_SIZE = 0.8f;
 
@@ -70,6 +65,8 @@ final class NotificationCorners {
     /** One UI's own blur radii (8 floats), restored when corners are reset. */
     private final WeakHashMap<Drawable, float[]> blurOriginal = new WeakHashMap<>();
     private final WeakHashMap<View, MediaCard> media = new WeakHashMap<>();
+    /** Notification guts (the settings view of a long press or swipe) to their shape state. */
+    private final WeakHashMap<View, Guts> guts = new WeakHashMap<>();
 
     private Field background, dontModify, mediaPadding, backgroundNormal;
     private Class<?> backgroundType;
@@ -166,6 +163,11 @@ final class NotificationCorners {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             runtime.problem("Unable to hook the music card corners", error);
         }
+        try {
+            installGuts();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            runtime.problem("Unable to hook the notification settings view corners", error);
+        }
         deoptimizeCallers();
     }
 
@@ -200,6 +202,39 @@ final class NotificationCorners {
         for (View view : new ArrayList<>(media.keySet())) {
             if (view != null) view.invalidate();
         }
+        for (View view : new ArrayList<>(guts.keySet())) {
+            if (view != null) view.invalidate();
+        }
+    }
+
+    /**
+     * The settings view a notification turns into (long press, or the gear after a half swipe).
+     * {@code NotificationGuts.onDraw} draws its {@code mBackground}, and its content ({@code
+     * SecNotificationAppInfo} and the like) has the same rounded drawable as its own background.
+     * Neither follows the card radius, and the row's outline does not clip them, so both get the
+     * radii of the card underneath: the same row's background view, as {@code setRadius} left it.
+     * With continuous corners the circular radius stays within a pixel of the card's outline.
+     */
+    private void installGuts() throws ReflectiveOperationException {
+        Class<?> type = runtime.symbols.type(ROW + "NotificationGuts");
+        Field gutsBackground = SamsungSymbols.field(type, "mBackground");
+        runtime.intercept(type.getDeclaredMethod("onDraw", Canvas.class), chain -> {
+            View view = (View) chain.getThisObject();
+            Object row = view.getParent();
+            Object normal = backgroundNormal.getDeclaringClass().isInstance(row) ? backgroundNormal.get(row) : null;
+            Card card = normal instanceof View cardView ? cards.get(cardView) : null;
+            Guts shape = guts.get(view);
+            if (card == null || !card.custom) {
+                if (shape != null) shape.restore();
+                return chain.proceed();
+            }
+            if (shape == null) {
+                shape = new Guts();
+                guts.put(view, shape);
+            }
+            shape.sync(view, (Drawable) gutsBackground.get(view), card.top, card.bottom);
+            return chain.proceed();
+        });
     }
 
     /**
@@ -334,13 +369,11 @@ final class NotificationCorners {
             if (card != null) card.blur = null;
             return;
         }
+        // Continuous corners too: the blur region can only be a circular rounded rectangle, and
+        // the one with the same radius stays within about 1% of that radius of the 60%-smoothed
+        // outline on both sides (under a pixel), so the blur, its tint and the pressed layer
+        // line up. A rounder blur kept inside the outline left unblurred crescents at the corners.
         float top = card.top, bottom = card.bottom;
-        if (card.continuous) {
-            Rect bounds = blur.getBounds();
-            float budget = Math.min(bounds.width(), bounds.height()) / 2f;
-            top = Math.min(top * BLUR_INSIDE, budget);
-            bottom = Math.min(bottom * BLUR_INSIDE, budget);
-        }
         float actualTop = blurFields[0].getFloat(blur), actualBottom = blurFields[4].getFloat(blur);
         if (card.blur == blur && actualTop == top && actualBottom == bottom) return;
         // Anything other than what was last applied to this blur came from One UI: keep it to restore.
@@ -455,6 +488,76 @@ final class NotificationCorners {
 
         // Main thread only.
         private static final float[] RADII = new float[8];
+    }
+
+    /**
+     * Shape state of one notification guts view: the rounded drawables of the guts and of its
+     * full-size content, with One UI's radii to restore. Radii are only set when the card's radii
+     * or one of the drawables changed, so a draw pass does no work in the steady state.
+     */
+    private static final class Guts {
+        private final WeakHashMap<GradientDrawable, float[]> shapes = new WeakHashMap<>();
+        /** The guts background and its children's backgrounds as last seen. */
+        private final ArrayList<Drawable> seen = new ArrayList<>();
+        private float top = Float.NaN, bottom = Float.NaN;
+
+        void sync(View view, Drawable background, float top, float bottom) {
+            if (top == this.top && bottom == this.bottom && unchanged(view, background)) return;
+            this.top = top;
+            this.bottom = bottom;
+            seen.clear();
+            seen.add(background);
+            set(background);
+            if (view instanceof ViewGroup group) {
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View child = group.getChildAt(i);
+                    Drawable drawable = child.getBackground();
+                    seen.add(drawable);
+                    if (child.getWidth() >= view.getWidth() * FULL_SIZE) set(drawable);
+                }
+            }
+        }
+
+        private boolean unchanged(View view, Drawable background) {
+            int count = view instanceof ViewGroup group ? group.getChildCount() : 0;
+            if (seen.size() != count + 1 || seen.get(0) != background) return false;
+            for (int i = 0; i < count; i++) {
+                if (((ViewGroup) view).getChildAt(i).getBackground() != seen.get(i + 1)) return false;
+            }
+            return true;
+        }
+
+        private void set(Drawable drawable) {
+            if (drawable instanceof GradientDrawable shape) {
+                if (!shapes.containsKey(shape)) {
+                    shape.mutate();
+                    float[] radii = shape.getCornerRadii();
+                    float[] original = radii != null ? radii : new float[] {shape.getCornerRadius()};
+                    boolean rounded = false;
+                    for (float value : original) rounded |= value > 0;
+                    if (!rounded) return;
+                    shapes.put(shape, original);
+                }
+                shape.setCornerRadii(new float[] {top, top, top, top, bottom, bottom, bottom, bottom});
+            } else if (drawable instanceof LayerDrawable layer) {
+                for (int i = 0; i < layer.getNumberOfLayers(); i++) set(layer.getDrawable(i));
+            } else if (drawable instanceof DrawableWrapper wrapper) {
+                set(wrapper.getDrawable());
+            } else if (drawable instanceof DrawableContainer container) {
+                set(container.getCurrent());
+            }
+        }
+
+        /** Puts One UI's radii back once custom corners are off. */
+        void restore() {
+            if (shapes.isEmpty()) return;
+            for (Map.Entry<GradientDrawable, float[]> entry : shapes.entrySet()) {
+                if (entry.getKey() != null) MediaCard.apply(entry.getKey(), entry.getValue(), 1f);
+            }
+            shapes.clear();
+            seen.clear();
+            top = bottom = Float.NaN;
+        }
     }
 
     /**

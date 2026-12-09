@@ -38,7 +38,8 @@ import java.util.function.Consumer;
  * <li>constructors of {@code JavaAdapter} and {@code WifiRepositoryImpl}: Wi-Fi level;</li>
  * <li>{@code HomeStatusBarViewModelImpl$shouldHomeStatusBarBeVisible$1.invoke}: keep the bar
  * visible during One UI's charging animation, see {@link #installChargingAnimation()};</li>
- * <li>notification corner hooks, see {@link NotificationCorners}.</li>
+ * <li>notification corner hooks, see {@link NotificationCorners};</li>
+ * <li>music card wave callbacks and shade motion events, see {@link MusicWaves}.</li>
  * </ul>
  */
 final class SystemUiRuntime {
@@ -56,6 +57,7 @@ final class SystemUiRuntime {
 
     private DeviceSignals signals;
     private NotificationCorners corners;
+    private MusicWaves waves;
     private Context context;
     private SharedPreferences preferences;
     private BarSettings settings = BarSettings.DEFAULT;
@@ -122,6 +124,11 @@ final class SystemUiRuntime {
             NotificationCorners hooks = new NotificationCorners(this);
             hooks.install();
             corners = hooks;
+        });
+        resolve("music card waves", () -> {
+            MusicWaves hooks = new MusicWaves(this);
+            hooks.install();
+            waves = hooks;
         });
     }
 
@@ -279,6 +286,7 @@ final class SystemUiRuntime {
         settings = next;
         refresh();
         if (corners != null) corners.settingsChanged(before, next);
+        if (waves != null) waves.settingsChanged(next);
     }
 
     private final BroadcastReceiver unlock = new BroadcastReceiver() {

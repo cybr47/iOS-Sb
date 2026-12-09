@@ -144,13 +144,34 @@ public class PresentationTest {
     }
 
     @Test
+    public void musicWavesRoundTripAndMigrate() {
+        assertEquals(BarSettings.MusicWaves.SMOOTH, BarSettings.DEFAULT.musicWaves());
+        for (BarSettings.MusicWaves mode : BarSettings.MusicWaves.values()) {
+            BarSettings value = BarSettings.DEFAULT.withMediaRoundness(40).withMusicWaves(mode);
+            assertEquals(value, BarSettings.decode(value.encode()));
+        }
+        BarSettings off = BarSettings.DEFAULT.withMusicWaves(BarSettings.MusicWaves.OFF).withMediaRoundness(40);
+        // Other edits keep it.
+        assertEquals(BarSettings.MusicWaves.OFF, off.resetIcons().withEnabled(false).withNotificationRoundness(10)
+                .musicWaves());
+        // Version 8 had no wave mode: it gets Smooth and keeps everything else.
+        String v8 = off.encode().replaceFirst("^9", "8");
+        v8 = v8.substring(0, v8.lastIndexOf('\n'));
+        BarSettings migrated = BarSettings.decode(v8);
+        assertEquals(BarSettings.MusicWaves.SMOOTH, migrated.musicWaves());
+        assertEquals(40, migrated.mediaRoundness());
+        // A version 9 without its last field falls back to defaults.
+        assertEquals(BarSettings.DEFAULT, BarSettings.decode(v8.replaceFirst("^8", "9")));
+    }
+
+    @Test
     public void musicCardRoundnessRoundTripsAndMigrates() {
         BarSettings value = BarSettings.DEFAULT.withMediaRoundness(30).withNotificationRoundness(70);
         BarSettings decoded = BarSettings.decode(value.encode());
         assertEquals(value, decoded);
         assertEquals(30, decoded.mediaRoundness());
         assertEquals(70, decoded.notificationRoundness());
-        assertTrue(value.encode().startsWith("8\n"));
+        assertTrue(value.encode().startsWith("9\n"));
         // Independent of the notification slider, clamped to 0 to 100.
         BarSettings stock = BarSettings.DEFAULT.withContinuousCorners(false);
         assertFalse(stock.customMediaCorners());
@@ -161,7 +182,8 @@ public class PresentationTest {
         // Other edits and icon resets keep it.
         assertEquals(30, value.withGap(BarSettings.StatusIcon.WIFI, 90).resetIcons().withEnabled(false).mediaRoundness());
         // Version 6 has no music card value and gets One UI's radius.
-        String v6 = value.encode().replaceFirst("^8", "6");
+        String v6 = value.encode().replaceFirst("^9", "6");
+        v6 = v6.substring(0, v6.lastIndexOf('\n'));
         v6 = v6.substring(0, v6.lastIndexOf('\n'));
         BarSettings migrated = BarSettings.decode(v6);
         assertEquals(BarSettings.DEFAULT_ROUNDNESS, migrated.mediaRoundness());

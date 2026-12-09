@@ -36,7 +36,7 @@ public final class SettingsActivity extends Activity {
     private OneUi ui;
     private PreviewBar home, panel;
     private OneUi.SwitchRow enabled, networkType, continuous;
-    private Spinner percent;
+    private Spinner percent, musicWaves;
     private SeekBar iconScale, iconOffset, iconGap, clockGap, roundness, mediaRoundness;
     private TextView iconLabel, offsetLabel, iconGapLabel, gapLabel, roundnessLabel, mediaLabel;
     private Page statusPage, notificationPage;
@@ -325,6 +325,17 @@ public final class SettingsActivity extends Activity {
         page.caption("These options work even when the iOS status bar is turned off. The music card "
                 + "has its own roundness, in the shade and in Quick Settings. Cards on screen update "
                 + "right away.");
+
+        LinearLayout music = page.section("Music card");
+        BarSettings.MusicWaves[] modes = BarSettings.MusicWaves.values();
+        String[] labels = new String[modes.length];
+        for (int i = 0; i < modes.length; i++) labels[i] = modes[i].label;
+        musicWaves = dropdown(music, "Music waves", labels,
+                position -> save(connection.settings().withMusicWaves(modes[position])));
+        page.caption("One UI redraws the music card's waves on every frame, even while you pull the "
+                + "shade down, which can make it stutter while music plays. Smooth keeps the waves but "
+                + "holds them still while the panel is moving, then lets them carry on. Off keeps them "
+                + "still, as when the music is paused. Works alongside ShadeSwitch.");
     }
 
     @Override
@@ -492,6 +503,7 @@ public final class SettingsActivity extends Activity {
         mediaRoundness.setProgress(current.mediaRoundness());
         mediaLabel.setText(mediaText(current.mediaRoundness()));
         continuous.setChecked(current.continuousCorners());
+        musicWaves.setSelection(current.musicWaves().ordinal());
         clockGap.setProgress(current.clockGap() - BarSettings.MIN_CLOCK_GAP);
         gapLabel.setText(gapText(current.clockGap()));
         applying = false;
