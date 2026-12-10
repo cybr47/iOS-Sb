@@ -39,7 +39,8 @@ import java.util.function.Consumer;
  * <li>{@code HomeStatusBarViewModelImpl$shouldHomeStatusBarBeVisible$1.invoke}: keep the bar
  * visible during One UI's charging animation, see {@link #installChargingAnimation()};</li>
  * <li>notification corner hooks, see {@link NotificationCorners};</li>
- * <li>music card wave callbacks and shade motion events, see {@link MusicWaves}.</li>
+ * <li>music card wave callbacks and shade motion events, see {@link MusicWaves};</li>
+ * <li>the music card's artwork binder, see {@link MediaArtwork}.</li>
  * </ul>
  */
 final class SystemUiRuntime {
@@ -130,6 +131,7 @@ final class SystemUiRuntime {
             hooks.install();
             waves = hooks;
         });
+        resolve("music card artwork", () -> new MediaArtwork(this).install());
     }
 
     /**
