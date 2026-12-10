@@ -4,6 +4,7 @@ import android.graphics.Bitmap;
 import android.graphics.drawable.Icon;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.WeakHashMap;
 
 /**
@@ -32,6 +33,8 @@ final class MediaArtwork {
     private final SystemUiRuntime runtime;
     /** Source bitmap to its scaled icon. Guarded by itself (Samsung's executor may use several threads). */
     private final WeakHashMap<Bitmap, Icon> scaled = new WeakHashMap<>();
+    /** {@code Icon.getBitmap()}: hidden from the SDK, open to SystemUI (a platform app). */
+    private Method bitmapOf;
 
     MediaArtwork(SystemUiRuntime runtime) {
         this.runtime = runtime;
@@ -43,6 +46,8 @@ final class MediaArtwork {
         Field media = SamsungSymbols.field(binder, "f$1");
         Field width = SamsungSymbols.field(binder, "f$3");
         Field artwork = SamsungSymbols.field(data, "artwork");
+        bitmapOf = Icon.class.getDeclaredMethod("getBitmap");
+        bitmapOf.setAccessible(true);
         if (media.getType() != data || width.getType() != int.class || artwork.getType() != Icon.class
                 || !Runnable.class.isAssignableFrom(binder)) {
             throw new IllegalStateException("Unexpected music card artwork binder");
@@ -62,10 +67,10 @@ final class MediaArtwork {
     }
 
     /** A copy of bitmap art whose longer side is {@code size}, or null when none is needed. */
-    private Icon smaller(Icon icon, int size) {
+    private Icon smaller(Icon icon, int size) throws ReflectiveOperationException {
         int type = icon.getType();
         if (size <= 0 || (type != Icon.TYPE_BITMAP && type != Icon.TYPE_ADAPTIVE_BITMAP)) return null;
-        Bitmap source = icon.getBitmap();
+        Bitmap source = (Bitmap) bitmapOf.invoke(icon);
         if (source == null || source.isRecycled()) return null;
         int width = source.getWidth(), height = source.getHeight();
         if (width <= size && height <= size) return null;
