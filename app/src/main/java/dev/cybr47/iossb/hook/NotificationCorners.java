@@ -1,6 +1,8 @@
 package dev.cybr47.iossb.hook;
 
+import android.graphics.BlendMode;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -75,6 +77,23 @@ final class NotificationCorners {
     private Field blurPath;
     private Field[] blurFields;
     private Method blurSetRadii;
+    /**
+     * SmoothClip: {@code ExpandableOutlineView.drawChild} clips a row's content with {@code
+     * canvas.clipPath}, which hardware rendering does without anti-aliasing. Only the music card
+     * fills its corners with content (the album art), so only there the clip's stair-stepped
+     * edge shows, larger with a larger radius. For the music row, the child is drawn into a layer
+     * with that clip widened to a rectangle, then the area outside the rounded shape is erased
+     * with an anti-aliased paint. The row being drawn, and the shape its clip asked for.
+     */
+    private View maskRow;
+    private final Path mask = new Path();
+    private boolean maskCaptured;
+    private final Object[] clipArgs = new Object[1];
+    private static final Paint MASK_PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
+    static {
+        MASK_PAINT.setBlendMode(BlendMode.DST_OUT);
+    }
+
     /** True while the module itself sets a blur radius, so the setter hook lets it through. */
     private boolean settingBlur;
     /** Bumped on every corner settings change; music cards rescan their layers when it moves. */
@@ -95,17 +114,55 @@ final class NotificationCorners {
         runtime.intercept(runtime.symbols.method(ROW + "ExpandableOutlineView", "getRoundedRectPath",
                 int.class, int.class, int.class, int.class, float.class, float.class, Path.class), chain -> {
             BarSettings settings = settings();
-            float factor = settings == null ? -1 : factor(settings, isMediaRow(chain.getThisObject()));
-            if (factor < 0) return chain.proceed();
-            float top = (Float) chain.getArg(4) * factor, bottom = (Float) chain.getArg(5) * factor;
-            if (!settings.continuousCorners()) {
-                return chain.proceed(new Object[] {chain.getArg(0), chain.getArg(1), chain.getArg(2),
-                        chain.getArg(3), top, bottom, chain.getArg(6)});
+            Object row = chain.getThisObject();
+            float factor = settings == null ? -1 : factor(settings, isMediaRow(row));
+            Path path = (Path) chain.getArg(6);
+            int left = (Integer) chain.getArg(0), top = (Integer) chain.getArg(1);
+            int right = (Integer) chain.getArg(2), bottom = (Integer) chain.getArg(3);
+            if (factor < 0) {
+                chain.proceed();
+            } else if (!settings.continuousCorners()) {
+                chain.proceed(new Object[] {left, top, right, bottom, (Float) chain.getArg(4) * factor,
+                        (Float) chain.getArg(5) * factor, path});
+            } else {
+                ContinuousCorners.set(path, left, top, right, bottom, (Float) chain.getArg(4) * factor,
+                        (Float) chain.getArg(5) * factor, ContinuousCorners.IOS_SMOOTHING);
             }
-            ContinuousCorners.set((Path) chain.getArg(6), (Integer) chain.getArg(0), (Integer) chain.getArg(1),
-                    (Integer) chain.getArg(2), (Integer) chain.getArg(3), top, bottom,
-                    ContinuousCorners.IOS_SMOOTHING);
+            if (row == maskRow) {
+                // drawChild of the music row: keep the rounded shape for the anti-aliased mask and
+                // let Samsung's hard-edged clipPath cut only the rectangle.
+                mask.set(path);
+                mask.setFillType(Path.FillType.INVERSE_WINDING);
+                maskCaptured = true;
+                path.rewind();
+                path.addRect(left, top, right, bottom, Path.Direction.CW);
+            }
             return null;
+        });
+
+        // The shade's music card: see SmoothClip.
+        Method needsClipping = runtime.symbols.method(ROW + "ExpandableOutlineView", "childNeedsClipping",
+                View.class);
+        runtime.intercept(runtime.symbols.method(ROW + "ExpandableOutlineView", "drawChild", Canvas.class,
+                View.class, long.class), chain -> {
+            View row = (View) chain.getThisObject();
+            if (maskRow != null || settings() == null || !isMediaRow(row)) return chain.proceed();
+            clipArgs[0] = chain.getArg(1);
+            if (!Boolean.TRUE.equals(needsClipping.invoke(row, clipArgs))) return chain.proceed();
+            Canvas canvas = (Canvas) chain.getArg(0);
+            int saved = canvas.saveLayer(0, 0, row.getWidth(), row.getHeight(), null);
+            maskRow = row;
+            maskCaptured = false;
+            Object result;
+            try {
+                result = chain.proceed();
+            } finally {
+                maskRow = null;
+                clipArgs[0] = null;
+            }
+            if (maskCaptured) canvas.drawPath(mask, MASK_PAINT);
+            canvas.restoreToCount(saved);
+            return result;
         });
 
         runtime.intercept(setRadius, chain -> {
@@ -275,12 +332,16 @@ final class NotificationCorners {
             }
             float r = radius.getInt(view) * factor;
             Path clip = card.clip.get(left, top, right, bottom, r, r, settings.continuousCorners());
+            clip.setFillType(Path.FillType.INVERSE_WINDING);
             Canvas canvas = (Canvas) chain.getArg(0);
-            int saved = canvas.save();
+            // A layer erased outside the shape with an anti-aliased paint, not clipPath, whose
+            // edge is not anti-aliased (see SmoothClip).
+            int saved = canvas.saveLayer(left, top, right, bottom, null);
             round.setBoolean(view, false);
             try {
-                canvas.clipPath(clip);
-                return chain.proceed();
+                Object result = chain.proceed();
+                canvas.drawPath(clip, MASK_PAINT);
+                return result;
             } finally {
                 round.setBoolean(view, true);
                 canvas.restoreToCount(saved);
