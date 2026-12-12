@@ -1,0 +1,13 @@
+{
+  "name": "iossb-figma-extract",
+  "private": true,
+  "description": "Extracts status bar vectors from a Figma .fig file into SVG/PNG/manifest for review.",
+  "license": "GPL-3.0-only",
+  "scripts": { "extract": "node extract.js" },
+  "dependencies": {
+    "@resvg/resvg-js": "2.6.2",
+    "fflate": "0.8.2",
+    "fzstd": "0.1.1",
+    "kiwi-schema": "0.5.0"
+  }
+}
