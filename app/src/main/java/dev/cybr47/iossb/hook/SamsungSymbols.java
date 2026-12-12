@@ -16,6 +16,7 @@ final class SamsungSymbols {
     static final String WIFI = SYS + "statusbar.pipeline.wifi.data.repository.prod.WifiRepositoryImpl";
     static final String WIFI_ACTIVE = SYS + "statusbar.pipeline.wifi.shared.model.WifiNetworkModel$Active";
     static final String ICON_VIEW = SYS + "statusbar.StatusBarIconView";
+    static final String ICON_SHADOW = PHONE + "DoubleShadowStatusBarIconDrawable";
     static final String STATUS_ICON = SYS + "statusbar.StatusIconDisplayable";
     static final String STATUS_ICONS = PHONE + "StatusIconContainer";
     static final String NOTIFICATIONS = PHONE + "NotificationIconContainer";

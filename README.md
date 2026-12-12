@@ -1,6 +1,6 @@
 # Classic Status Bar
 
-A standalone LSPosed module for the Galaxy S25 **SM-S931B** running Samsung One UI 9.0 on Android 17. It keeps Samsung's status bar layout and swaps the connectivity, airplane mode and battery icons for iOS-style ones (battery from [Iconify](https://github.com/Mahmud0808/Iconify)). The configuration app appears in the launcher.
+A standalone LSPosed module for the Galaxy S25 **SM-S931B** running Samsung One UI 9.0 on Android 17. It keeps Samsung's status bar layout and swaps the connectivity, battery and several system icons for ones drawn to iOS 16 measurements. The configuration app appears in the launcher.
 
 | Bar | Left | Right |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ The module requires modern API 102 and framework Remote Preferences. The saved t
 | Resize status icons | Pick Mobile signal, 4G / 5G, Wi-Fi, Airplane mode, Battery, Battery percentage or Clock from the menu, then set its size (50% to 150%, 100% by default), its height (up to 16 dp up or down; shown as a percentage of that range with the dp in brackets, 0 is centred) and the gap to its left (0 to 16 dp; defaults are the module's original spacing: signal 4, 4G / 5G 3, Wi-Fi 4, percentage 6, battery 3, airplane mode 0). For the first icon of the group, usually mobile signal or Wi-Fi, moving the slider moves the whole group towards or away from One UI's own system icons by the same amount. Clock changes only the home status bar's clock (its text size and a vertical shift), never the clock in Quick Settings or the notification panel; it has no gap slider, since its gap is the setting below. All three move in steps of 0.1 (0.1% or 0.1 dp): drag the slider for large changes, tap − or + beside it for a single step, or hold to keep stepping. Applies to both bars. The icon group extends 16 dp above and below the strip, and clipping is lifted only while an icon is moved, so moved icons are not cut off. |
 | Gap between clock and notification icons | 0 to 16 dp, 6 dp by default. |
 
-Both previews use the same icon view that runs in System UI. Charging (green) takes precedence over power saving (yellow), which takes precedence over red at 20% or less.
+Both previews use the same icon view that runs in System UI. Battery colours follow iOS 16: yellow in power saving, then red at 20% or less, then green while charging. A phone charging at 20% or less therefore shows red with a bolt and turns green at 21%.
 
 The app keeps pending edits in private storage and syncs over LSPosed Remote Preferences. The launcher app works offline without an account.
 
@@ -50,7 +50,7 @@ The app follows One UI's look (Samsung's SESL components): an extended app bar w
 
 Turn off **Enable iOS status bar** to restore Samsung's icons. If the app or framework service is unavailable, disable **Classic Status Bar** in LSPosed Manager and reboot. LSPosed activation, module updates and removal require a fresh System UI process.
 
-How it works: the module asks Samsung's `StatusIconContainer` to ignore the `wifi`, `mobile` and `airplane` slots (the same mechanism One UI uses for privacy icons), adds one icon view before the battery, and sets Samsung's Compose battery to `GONE`. Everything else, including VoLTE, alarms, NFC and privacy indicators, stays native.
+How it works: the module asks Samsung's `StatusIconContainer` to ignore the `wifi`, `mobile` and `airplane` slots (the same mechanism One UI uses for privacy icons), adds one icon view before the battery, and sets Samsung's Compose battery to `GONE`. It also shows iOS drawings in One UI's own Bluetooth, alarm, VPN, wired headphones, portrait lock, screen mirroring, screen recording and TTY icons, keeping their place, size and behaviour. Hotspot, sound mode, Do Not Disturb, location, camera and microphone indicators, VoLTE, NFC and every icon not listed stay native.
 
 | Module | Compatibility |
 | --- | --- |
@@ -81,4 +81,4 @@ The stable application ID is `dev.cybr47.iossb`. A default CI debug signature be
 
 ## License
 
-The module includes icon geometry from Iconify, which is GPL-3.0, so this project is distributed under the [GNU General Public License v3.0](LICENSE). [Third-party notices](NOTICE.md)
+Earlier versions included icon geometry from Iconify, which is GPL-3.0. This project is distributed under the [GNU General Public License v3.0](LICENSE). [Third-party notices](NOTICE.md)

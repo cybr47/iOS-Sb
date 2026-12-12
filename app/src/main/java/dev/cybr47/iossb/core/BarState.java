@@ -2,7 +2,7 @@ package dev.cybr47.iossb.core;
 
 /** Device state shown by the module's icons. */
 public record BarState(Radio radio, Battery battery) {
-    /** iOS turns the fill red at 20% and below (Iconify's iOS 15 battery uses the same threshold). */
+    /** iOS turns the fill red at 20% and below. */
     public static final int LOW_LEVEL = 20;
 
     public record Battery(int level, boolean charging, boolean powerSave) {
@@ -10,11 +10,14 @@ public record BarState(Radio radio, Battery battery) {
             level = Math.max(0, Math.min(100, level));
         }
 
-        /** Charging wins over Low Power Mode, which wins over the low-level red. */
+        /**
+         * iOS 16's order: Low Power Mode, then a low level, then charging. A charging battery
+         * turns green above 20%; the bolt shows that it is charging at every level.
+         */
         public Fill fill() {
-            if (charging) return Fill.CHARGING;
             if (powerSave) return Fill.POWER_SAVE;
-            return level <= LOW_LEVEL ? Fill.LOW : Fill.NORMAL;
+            if (level <= LOW_LEVEL) return Fill.LOW;
+            return charging ? Fill.CHARGING : Fill.NORMAL;
         }
     }
 

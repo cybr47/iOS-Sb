@@ -99,8 +99,12 @@ public class PresentationTest {
     public void batteryColourPrecedence() {
         assertEquals(BarState.Fill.LOW, new BarState.Battery(20, false, false).fill());
         assertEquals(BarState.Fill.NORMAL, new BarState.Battery(21, false, false).fill());
-        assertEquals(BarState.Fill.CHARGING, new BarState.Battery(5, true, true).fill());
+        // iOS 16's order: Low Power Mode, low level, charging.
+        assertEquals(BarState.Fill.CHARGING, new BarState.Battery(21, true, false).fill());
+        assertEquals(BarState.Fill.LOW, new BarState.Battery(20, true, false).fill());
+        assertEquals(BarState.Fill.POWER_SAVE, new BarState.Battery(5, true, true).fill());
         assertEquals(BarState.Fill.POWER_SAVE, new BarState.Battery(5, false, true).fill());
+        assertEquals(BarState.Fill.POWER_SAVE, new BarState.Battery(80, false, true).fill());
         assertEquals(100, new BarState.Battery(140, false, false).level());
         assertEquals(0, new BarState.Battery(-4, false, false).level());
     }

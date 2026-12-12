@@ -10,6 +10,7 @@ Static analysis of the supplied One UI 9 `SystemUI.apk` (package `com.android.sy
 | Clock and notifications | `left_clock_container` (holds `clock`, a `QSClock` / `TextView`), then `samsung_notification_indicator_container` > `notification_icon_area` | The clock container's end margin is the clock-to-notifications gap. The clock's typeface is reused for the module's text. |
 | Home system icons | `layout/system_icons`: `system_icons` > `statusIcons` (`StatusIconContainer`) and a GONE `BatteryMeterView`. `StatusBarRootKt` adds Samsung's Compose battery (`androidx.compose.ui.platform.ComposeView`) to `system_icons` at runtime. | Insert the iOS cluster after `statusIcons`; set the Compose battery GONE. |
 | Slot hiding | `StatusIconContainer.addIgnoredSlot(String)` / `removeIgnoredSlot(String)`, honoured in `onMeasure` and `onLayout` through `mIgnoredSlots`. The only other caller is `HeaderPrivacyIconsController.updatePrivacyIconSlots` (privacy slots). Slot names come from `android:string/status_bar_wifi` = `wifi` and `status_bar_mobile` = `mobile`. | Hide native Wi-Fi and mobile icons without touching other icons. |
+| System icon views | `StatusIconContainer` children are `StatusBarIconView` (extends `AnimatedImageView` → `ImageView`). `mIcon` is a `com.android.internal.statusbar.StatusBarIcon` whose `icon` (`android.graphics.drawable.Icon`) carries the resource package and id. The header's views also keep a separate shadow, `mDoubleShadowIconDrawable` (`phone.DoubleShadowStatusBarIconDrawable(Drawable, Context, int, int)`, `drawShadowOnly`). | Recognise an icon by its exact resource and change only the drawable its view holds. |
 | Home tint | `DarkIconDispatcher$DarkReceiver.onDarkChanged(ArrayList, float, int tint)` and `onDarkChangedWithContrast(ArrayList, int tint, int contrastTint)`; `DarkIconDispatcherImpl` calls both. `DarkIconDispatcher.isInAreas(Collection, View)`, `DEFAULT_ICON_TINT`. | Use `tint`, never `contrastTint`. |
 | Shade header | `layout/combined_qs_header` (`NoRemeasureMotionLayout`), `ShadeHeaderController.header`, `onViewAttached()`, `iconManager`; `shade_header_system_icons` > `hover_system_icons_container` > `statusIcons`, GONE `batteryRemainingIcon`, and the Compose battery added in `ShadeHeaderController.onInit` (`SamsungShadeHeaderControllerExt.batteryComposeView`). `carrier_group` on the left. | Same insertion inside `hover_system_icons_container`, carrier group made transparent. Nothing is added to the MotionLayout itself. |
 | Shade tint | `TintedIconManager.mColor`, `setTint(int, int)` | Follow the header icon colour. |
@@ -45,13 +46,66 @@ Continuous corners follow Figma's corner-smoothing construction at 60% smoothing
 
 | Icon | Source |
 | --- | --- |
-| Mobile signal, airplane mode | Owner-supplied VectorDrawables `px_ic_mobile_N_4_bar_26` and `px_stat_sys_airplane_mode_26`, path data and group transforms copied unchanged (`PxVectors`). Unlit bars use the source's 25% alpha. Samsung's `airplane` slot is ignored while the module is active and the glyph is drawn first in the cluster. |
-| Battery | Iconify `LandscapeBatteryiOS15` and `battery_configs.xml` (`config_landscapeBattery*iOS15`): 24 x 12 perimeter with right terminal, fill mask, bolt. Colours `#34C759` charging, `#FFCC0A` power saving, `#FF3B30` at 20% or less. Percentage is drawn as text to the left. |
-| Wi-Fi | Iconify has no iOS Wi-Fi pack; the module's earlier three-segment iOS fan is kept. |
+| Mobile signal | Four bars, 3.33 pt wide every 5.33 pt, unlit bars at 20%. Measured on iOS 16.0. |
+| Wi-Fi | Dot and two arcs, inactive segments at 20%. Measured on iOS 16.0. The exclamation mark for "no internet" is the module's own. |
+| Battery | Classic outline: 1 pt rim at 40%, a 1 pt gap on every side, separate fill, terminal centred on the body. The fill is 21 pt wide at 100%, never below 1 pt, and gets shorter and rounder below about 18%. Colours in iOS 16's order: yellow `#FFCC00` in power saving, red `#FF3B30` at 20% or less (also while charging), green `#34C759` while charging, otherwise the icon colour. The percentage stays outside, drawn as text. |
+| Network type | Letters drawn from strokes to iOS 16.0's measured widths, weight, baseline and stacked suffixes (`NetworkLabel`). 5G, 4G, 3G, LTE, E, G, 1x, 5G+, 5G UW, 5G UC and 5G E follow measurements; LTE+, LTE-A, 4G+, H, H+ and 2G do not exist in iOS 16 and are made from the same letters. Anything else ("No SIM") is text. |
+| Airplane mode and system icons | Drawn after the iOS 16.0 symbols (`StatusSymbol`). |
+
+All shapes are written in code for this project from measurements (`IosSpec`, sizes in points). The repository contains no Apple or Samsung files, fonts or copied path data. One point is 11.6 / 12.33 dp, which keeps the signal bars at their earlier height; network types also follow the font size setting, as the text before them did.
+
+`DeviceSignals` decides which network type is shown and is unchanged: it reports 5G, 4G, H+, H, 3G, 1x, E, G and 2G. It does not tell 5G+, 5G UW, 5G UC, 5G E, LTE, LTE+ or LTE-A apart, so those are ready to draw but never shown, rather than guessed.
+
+## System icons
+
+`SystemIcons` swaps the drawable inside One UI's own icon views. It adds no hook: each bar's existing pre-draw callback compares every visible icon's drawable with the one last seen, and only a new drawable is looked at.
+
+| Icon | SystemUI drawable | Replacement |
+| --- | --- | --- |
+| Bluetooth on / connected | `sec_stat_sys_data_bluetooth` / `sec_stat_sys_data_bluetooth_connected` | Bluetooth rune at 50% / 100% |
+| Alarm | `stat_sys_alarm` | Alarm clock |
+| VPN | `stat_sys_vpn_ic`, `stat_sys_branded_vpn` | Framed "VPN" |
+| Wired headphones | `stat_sys_headset`, `stat_sys_headset_mic` | Headphones |
+| Portrait lock | `stat_sys_rotate_portrait` | Lock in a circular arrow |
+| Screen mirroring | `stat_sys_cast` | Screen with a triangle |
+| Screen recording | `stat_sys_screen_record` | Record symbol, in the bar's icon colour (One UI's is a red chip) |
+| TTY | `stat_sys_tty_mode` | Telephone with keypad |
+
+Kept as One UI draws them:
+
+* By choice: hotspot, sound mode (silent, vibrate), Do Not Disturb, location, camera and microphone indicators, notification icons.
+* No iOS 16 counterpart, or one that would mislead: landscape lock, the recording countdown, VPN without internet, Bluetooth tethering, data saver, sensors off, managed profile, Ethernet, Secure Wi-Fi, NFC, connected display, satellite.
+* For safety: Wi-Fi calling and VoLTE (carrier drawables bound by One UI's connectivity views) and a second SIM's signal, which would need another telephony listener and a different layout.
+
+Rules:
+
+* The view's class, the resource package and the resource id must all match. An icon supplied by another app, or a bitmap, never does.
+* The replacement has Samsung's intrinsic size, so order, spacing, overflow and layout are One UI's. Tint, alpha, visibility and the content description belong to the view and are untouched.
+* Samsung's drawable is kept and put back when the module is switched off, the bar is detached, One UI removes the view, or a swap fails. If One UI has set something newer, that stays.
+* An unknown resource drops that icon. A missing class or field turns only this feature off. A symbol that fails once is not tried again in that bar, and is reported once.
+
+## Hooks
+
+0.5.0 adds no hook and changes none. Existing hooks run in LSPosed's protective mode, so an exception in the module does not reach SystemUI.
+
+| Hook | Purpose | Runs | Samsung's method |
+| --- | --- | --- | --- |
+| `PhoneStatusBarViewController.onViewAttached` | Bind the home bar | When the bar is created | Called first, unchanged |
+| `ShadeHeaderController.onViewAttached` | Bind the panel header | When the shade is created | Called first, unchanged |
+| `TintedIconManager.setTint` | Follow the header colour | On tint changes | Unchanged |
+| `BatteryControllerImpl.onReceive`, `updatePowerSave` | Read level, charging, power saving | On battery events | Unchanged, read only |
+| `JavaAdapter`, `WifiRepositoryImpl` constructors | Read One UI's Wi-Fi level | Once | Unchanged, read only |
+| `HomeStatusBarViewModelImpl$shouldHomeStatusBarBeVisible$1.invoke` | Keep the bar visible during the charging animation | On visibility changes | Called with its fifth argument set to false |
+| Notification corners, music waves, artwork | See below and above | See "Battery and performance" | Not touched by 0.5.0 |
+
+The visibility hook is the only status bar hook that changes a value One UI computes. It is limited to the charging animation; the secure camera and other reasons to hide the bar still apply.
 
 ## Device checks still required
 
-- Home bar: tint on light and dark wallpapers and apps, clock gap, Samsung battery fully hidden, no gap where it was, system icons unchanged.
+- Home bar: tint on light and dark wallpapers and apps, clock gap, Samsung battery fully hidden, no gap where it was, hotspot, sound mode, Do Not Disturb and location unchanged.
+- System icons, in both bars: Bluetooth on and connected, alarm, VPN, wired headset, portrait lock, screen mirroring, screen recording with its countdown, TTY. Check tint, spacing and the header's shadow, also after a theme, font size and display size change.
+- Switching the module off and on: every Samsung icon returns and changes back.
+- Stability: several hours of normal use, calls, lock and unlock, rotation, and scrolling the shade at 120 Hz, without System UI restarts.
 - Smart connectivity: Wi-Fi on/off, mobile data on/off, 4G/5G switch, airplane mode, no SIM, emergency only, dual SIM.
 - Shade header: icons visible in both Quick Settings and the notification shade, carrier hidden, header tint, privacy chip.
 - Battery: 0–100%, charging, power saving, percentage modes.
@@ -65,6 +119,8 @@ The hooks run inside SystemUI for as long as the phone is on, so:
 * Draw-time hooks keep per-view state in weak maps and rebuild corner paths only when bounds or radii change; `ContinuousCorners` allocates nothing. Each draw reads the blur's top and bottom radius (two field reads, no allocation) and re-applies the card's only when they differ: One UI re-applies row blurs through `View.semSetBlurInfo` (long press, highlight, heads-up), which can replace the blur or reset its radius in framework code no hook sees, so a cache of what was applied is not enough (0.4.1–0.4.3 used one, and cards reverted to stock after a long press or a half swipe). The pressed layer's card is found through its drawable callback, which One UI sets to the background view whenever it installs a new pressed layer, so it always takes the card's shape.
 * A settings change re-applies radii once (`setRadius` with One UI's last requested values, then invalidating the rows and music cards), instead of checking settings in every frame.
 * The home bar's pre-draw callback only compares the clock typeface and gap; the dark-area tint lookup (reflection) runs when the dark areas or the cluster's position change.
+* The system icon check in both bars' pre-draw callbacks is one map lookup and one reference comparison per visible icon, with no allocation or reflection until One UI sets a new drawable.
+* Icon shapes are built once and kept. Drawing allocates nothing; only a charging battery needs an offscreen layer, to cut the bolt's outline out.
 * The broadcast receiver listens only to battery, power saving, airplane mode and Wi-Fi state. Frequent RSSI broadcasts skip the Wi-Fi binder queries while SystemUI's own Wi-Fi model supplies the level, and battery broadcasts do not query power saving.
 * No debug or info logging; a failure is reported once as a warning and the affected feature falls back to One UI.
 

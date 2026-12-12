@@ -283,7 +283,7 @@ public final class SettingsActivity extends Activity {
         if (Build.VERSION.SDK_INT != 37 || !"SM-S931B".equals(Build.MODEL)) {
             page.caption("System UI hooks target the Galaxy S25 SM-S931B running One UI 9 on Android 17.");
         }
-        page.caption("Signal and battery icons: Iconify by Mahmud0808 (iOS signal pack, iOS 15 battery), GPL-3.0.");
+        page.caption("Icons drawn for this app from measurements of iOS 16.");
     }
 
     private void buildNotificationsPage(Page page) {
