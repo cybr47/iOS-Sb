@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The status bar's Wi-Fi fan, from the measurements in IosSpec, inside the adaptive icon's safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:translateX="31.0000" android:translateY="37.3138" android:scaleX="2.7059" android:scaleY="2.7059">
+        <path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="0.6667"
+            android:strokeLineJoin="round"
+            android:pathData="M8.5000,12.0000 L6.3175,9.7055 A3.1667,3.1667 0 0 1 10.6825,9.7055 Z"/>
+        <path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="0.6667"
+            android:strokeLineJoin="round"
+            android:pathData="M4.6520,7.9544 L3.3885,6.6260 A7.4167,7.4167 0 0 1 13.6115,6.6260 L12.3480,7.9544 A5.5833,5.5833 0 0 0 4.6520,7.9544 Z"/>
+        <path android:fillColor="#FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="0.6667"
+            android:strokeLineJoin="round"
+            android:pathData="M1.7230,4.8750 L0.4594,3.5465 A11.6667,11.6667 0 0 1 16.5406,3.5465 L15.2770,4.8750 A9.8333,9.8333 0 0 0 1.7230,4.8750 Z"/>
+    </group>
+</vector>

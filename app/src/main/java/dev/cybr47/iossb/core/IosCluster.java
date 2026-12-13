@@ -10,8 +10,8 @@ import android.view.View;
 
 /**
  * The right-hand iOS group: mobile signal (and 4G / 5G), Wi-Fi, battery percentage and the
- * horizontal battery. One class serves the home bar, the Quick Settings header and the
- * settings previews, so all three render identically.
+ * horizontal battery. One class serves the home bar and the Quick Settings header, so both
+ * render identically.
  *
  * <p>In the home bar the mobile signal follows smart connectivity (hidden while Wi-Fi is
  * connected). In the panel it is always shown alongside Wi-Fi.

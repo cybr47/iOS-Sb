@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Classic Status Bar"
+rootProject.name = "iBar"
 include(":app")

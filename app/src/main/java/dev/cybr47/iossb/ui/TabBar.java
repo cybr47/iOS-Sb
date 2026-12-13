@@ -137,8 +137,9 @@ final class TabBar extends LinearLayout {
             int color = isSelected() ? ui.text : ui.secondary;
             float icon = 20 * d, iconCenter = h * .4f;
             if (index == STATUS_BAR) {
-                float size = icon * .8f, width = IosGlyphs.wifiWidth(size);
-                glyphs.wifi(canvas, (w - width) / 2f, iconCenter, size, color, 3, false);
+                // The fan is 16 dp tall and 22 dp wide, the visual weight of the 20 dp bell.
+                float scale = IosGlyphs.wifiScale(icon * .8f);
+                glyphs.wifi(canvas, (w - IosGlyphs.wifiWidth(scale)) / 2f, iconCenter, scale, color, 3, false);
             } else {
                 drawBell(canvas, w / 2f, iconCenter, icon, color);
             }

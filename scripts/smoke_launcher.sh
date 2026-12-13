@@ -21,13 +21,13 @@ for night_mode in no yes; do
   fi
 
   adb shell uiautomator dump "$layout"
-  preview="$(adb exec-out cat "$layout")"
-  if ! grep -Fq 'text="Classic Status Bar"' <<< "$preview" ||
-     ! grep -Fq 'text="Live previews"' <<< "$preview"; then
+  screen="$(adb exec-out cat "$layout")"
+  if ! grep -Fq 'text="iBar"' <<< "$screen" ||
+     ! grep -Fq 'text="General"' <<< "$screen"; then
     adb logcat -b crash -d
     exit 1
   fi
-  printf 'Launcher and previews opened with night mode set to %s\n' "$night_mode"
+  printf 'Settings opened with night mode set to %s\n' "$night_mode"
 done
 
 crashes="$(adb logcat -b crash -d)"

@@ -26,7 +26,7 @@ public final class IosGlyphs {
         for (int i = 0; i < WIFI.length; i++) WIFI[i] = sector(IosSpec.WIFI_RADII[i]);
         ContinuousCorners.set(BODY, IosSpec.BODY_LEFT, IosSpec.BODY_TOP,
                 IosSpec.BODY_LEFT + IosSpec.BODY_W, IosSpec.BODY_TOP + IosSpec.BODY_H,
-                IosSpec.BODY_RADIUS, IosSpec.BODY_RADIUS, ContinuousCorners.IOS_SMOOTHING);
+                IosSpec.BODY_RADIUS, IosSpec.BODY_RADIUS);
     }
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -42,6 +42,11 @@ public final class IosGlyphs {
 
     public static float signalWidth(float scale) {
         return IosSpec.SIGNAL_W * scale;
+    }
+
+    /** Px per point for a Wi-Fi fan {@code height} px tall. */
+    public static float wifiScale(float height) {
+        return height / IosSpec.WIFI_H;
     }
 
     public static float wifiWidth(float scale) {
@@ -96,6 +101,17 @@ public final class IosGlyphs {
             canvas.drawCircle(x + .8f, 10.35f, .9f, paint);
         }
         canvas.restoreToCount(saved);
+    }
+
+    /** A network type such as "5G"; nothing is drawn for one without a shape. */
+    public void network(Canvas canvas, String type, float left, float centerY, float scale, int tint) {
+        NetworkLabel label = NetworkLabel.of(type);
+        if (label != null) network(canvas, label, left, centerY, scale, tint);
+    }
+
+    public static float networkWidth(String type, float scale) {
+        NetworkLabel label = NetworkLabel.of(type);
+        return label == null ? 0f : label.width() * scale;
     }
 
     void network(Canvas canvas, NetworkLabel label, float left, float centerY, float scale, int tint) {
