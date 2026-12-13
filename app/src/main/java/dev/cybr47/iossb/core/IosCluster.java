@@ -51,6 +51,10 @@ public final class IosCluster extends View {
         setLayoutDirection(LAYOUT_DIRECTION_LTR);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         text.setFontFeatureSettings("tnum");
+        // On the GPU a path's edges have three shades at most and look stepped beside One UI's
+        // icons, which the CPU draws. This layer is drawn by the CPU too, and only again when the
+        // content, size or tint changes; moving or fading the bar reuses it.
+        setLayerType(LAYER_TYPE_SOFTWARE, null);
         dimensions();
     }
 

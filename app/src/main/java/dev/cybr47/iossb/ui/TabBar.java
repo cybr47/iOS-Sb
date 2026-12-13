@@ -117,6 +117,8 @@ final class TabBar extends LinearLayout {
             this.index = index;
             this.label = label;
             setContentDescription(label);
+            // Drawn by the CPU, for smooth icon edges; only drawn again when the selection changes.
+            setLayerType(LAYER_TYPE_SOFTWARE, null);
             setClickable(true);
             setFocusable(true);
             labelPaint.setTextAlign(Paint.Align.CENTER);

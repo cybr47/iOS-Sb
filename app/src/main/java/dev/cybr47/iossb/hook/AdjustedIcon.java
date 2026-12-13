@@ -7,6 +7,8 @@ import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
 
+import dev.cybr47.iossb.core.SymbolDrawable;
+
 /**
  * An icon's own drawable, drawn larger or smaller, higher or lower, and with more or less space to
  * its left. The artwork is the wrapped drawable's and is never changed: tint, colour filter, alpha
@@ -58,13 +60,17 @@ final class AdjustedIcon extends DrawableWrapper {
 
     @Override
     public void draw(Canvas canvas) {
-        draw(canvas, getBounds());
+        draw(canvas, getBounds(), getDrawable());
     }
 
     /** The same picture with bounds of its own, for One UI's header shadow. */
     Drawable forShadow() {
+        Drawable icon = getDrawable();
+        // The module's symbols keep a bitmap for one position, so the shadow gets its own.
+        Drawable source = icon instanceof SymbolDrawable symbol ? symbol.copy() : icon;
+        if (source != icon) source.setBounds(0, 0, iconWidth, iconHeight);
         return new Drawable() {
-            @Override public void draw(Canvas canvas) { AdjustedIcon.this.draw(canvas, getBounds()); }
+            @Override public void draw(Canvas canvas) { AdjustedIcon.this.draw(canvas, getBounds(), source); }
             @Override public int getIntrinsicWidth() { return width; }
             @Override public int getIntrinsicHeight() { return iconHeight; }
             @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
@@ -73,8 +79,7 @@ final class AdjustedIcon extends DrawableWrapper {
         };
     }
 
-    private void draw(Canvas canvas, Rect bounds) {
-        Drawable icon = getDrawable();
+    private void draw(Canvas canvas, Rect bounds, Drawable icon) {
         if (icon == null) return;
         int saved = canvas.save();
         // One UI's shadow gives the drawable the whole view; the icon stays in its middle.

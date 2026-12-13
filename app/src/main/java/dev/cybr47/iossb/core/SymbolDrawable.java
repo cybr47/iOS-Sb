@@ -7,7 +7,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
@@ -15,12 +14,12 @@ import android.graphics.drawable.Drawable;
 /**
  * A {@link StatusSymbol} that takes the place of one of One UI's icons. It reports the size of
  * the drawable it replaces, so the icon view and its neighbours keep their layout, and follows
- * the tint, colour filter and alpha the icon view applies. Drawing allocates nothing.
+ * the tint, colour filter and alpha the icon view applies. Its edges are as smooth as One UI's own, see {@link SmoothShape}.
  */
 public final class SymbolDrawable extends Drawable {
     private final StatusSymbol symbol;
     /** Built before the drawable is used: a failure surfaces here and never while drawing. */
-    private final Path path;
+    private final SmoothShape shape;
     private final int width, height;
     private final float density, scale;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -32,7 +31,7 @@ public final class SymbolDrawable extends Drawable {
     /** {@code width} and {@code height}: intrinsic size, in px, of the drawable being replaced. */
     public SymbolDrawable(StatusSymbol symbol, int width, int height, float density) {
         this.symbol = symbol;
-        path = symbol.path();
+        shape = new SmoothShape(symbol.path());
         this.width = width;
         this.height = height;
         this.density = density;
@@ -55,7 +54,7 @@ public final class SymbolDrawable extends Drawable {
         canvas.translate(bounds.exactCenterX() - symbol.width * size / 2f,
                 bounds.exactCenterY() - symbol.height * size / 2f);
         canvas.scale(size, size);
-        canvas.drawPath(path, paint);
+        shape.draw(canvas, paint);
         canvas.restoreToCount(saved);
     }
 

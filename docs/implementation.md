@@ -74,6 +74,10 @@ All shapes are written in code for this project from measurements (`IosSpec`, si
 
 `DeviceSignals` decides which network type is shown and is unchanged: it reports 5G, 4G, H+, H, 3G, 1x, E, G and 2G. It does not tell 5G+, 5G UW, 5G UC, 5G E, LTE, LTE+ or LTE-A apart, so those are ready to draw but never shown, rather than guessed.
 
+### Edge quality
+
+Up to 0.6.0 the icons were drawn as paths on the bar's hardware canvas, where the GPU smooths edges with four samples per pixel. A device screenshot showed exactly that: every edge pixel of the Wi-Fi icon was 25%, 50% or 75% of full brightness, while One UI's icons, vector drawables that the CPU renders into a bitmap, had the full range. Since 0.6.1 the module's icons are rendered the same way. `IosCluster` is a view with a software layer. `SymbolDrawable` uses `SmoothShape`, which renders the shape once for the exact size and sub-pixel position in the canvas matrix and draws that bitmap on whole pixels, so neither `StatusBarIconView`'s canvas scale nor a chosen size or position resamples it. Shapes and positions are unchanged.
+
 ## System icons
 
 `SystemIcons` swaps the drawable inside One UI's own icon views. It adds no hook: each bar's existing pre-draw callback compares every visible icon's drawable with the one last seen, and only a new drawable is looked at.
@@ -104,7 +108,7 @@ Rules:
 
 ## Hooks
 
-0.5.0 and 0.6.0 add no hook. 0.6.0 connects to the settings before either bar is bound, and applies status bar, notification and music card settings separately, so the notification options work with the iOS status bar off or unavailable. Existing hooks run in LSPosed's protective mode, so an exception in the module does not reach SystemUI.
+0.5.0 to 0.6.1 add no hook. 0.6.0 connects to the settings before either bar is bound, and applies status bar, notification and music card settings separately, so the notification options work with the iOS status bar off or unavailable. Existing hooks run in LSPosed's protective mode, so an exception in the module does not reach SystemUI.
 
 | Hook | Purpose | Runs | Samsung's method |
 | --- | --- | --- | --- |
@@ -141,7 +145,7 @@ The hooks run inside SystemUI for as long as the phone is on, so:
 * A settings change re-applies radii once (`setRadius` with One UI's last requested values, then invalidating the rows and music cards), instead of checking settings in every frame.
 * The home bar's pre-draw callback only compares the clock typeface and gap; the dark-area tint lookup (reflection) runs when the dark areas or the cluster's position change.
 * The system icon check in both bars' pre-draw callbacks is one map lookup and one reference comparison per visible icon, with no allocation or reflection until One UI sets a new drawable.
-* Icon shapes are built once and kept. Drawing allocates nothing; only a charging battery needs an offscreen layer, to cut the bolt's outline out.
+* Icon shapes are built once and kept. The iOS group is rendered again only when its content, size or tint changes, and a system icon's bitmap only when its size or sub-pixel position changes; moving or fading the bar reuses both. Drawing otherwise allocates nothing; only a charging battery needs an offscreen layer, to cut the bolt's outline out.
 * The broadcast receiver listens only to battery, power saving, airplane mode and Wi-Fi state. Frequent RSSI broadcasts skip the Wi-Fi binder queries while SystemUI's own Wi-Fi model supplies the level, and battery broadcasts do not query power saving.
 * No debug or info logging; a failure is reported once as a warning and the affected feature falls back to One UI.
 

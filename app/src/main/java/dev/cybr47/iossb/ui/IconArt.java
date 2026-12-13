@@ -43,6 +43,8 @@ final class IconArt extends View {
         this.color = color;
         density = getResources().getDisplayMetrics().density * ZOOM;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // Drawn by the CPU, for the same smooth edges as in the bar.
+        setLayerType(LAYER_TYPE_SOFTWARE, null);
         drawable = icon.isNative() ? nativeIcon(context) : null;
         if (drawable != null) drawable.setTint(color);
         label = switch (icon) {
