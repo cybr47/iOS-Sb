@@ -38,6 +38,7 @@ import java.util.function.Consumer;
  * <li>constructors of {@code JavaAdapter} and {@code WifiRepositoryImpl}: Wi-Fi level;</li>
  * <li>{@code HomeStatusBarViewModelImpl$shouldHomeStatusBarBeVisible$1.invoke}: keep the bar
  * visible during One UI's charging animation, see {@link #installChargingAnimation()};</li>
+ * <li>the drawing of Samsung's own battery while the iOS bar is off, see {@link StockBattery};</li>
  * <li>notification corner hooks, see {@link NotificationCorners};</li>
  * <li>music card wave callbacks and shade motion events, see {@link MusicWaves};</li>
  * <li>the music card's artwork binder, see {@link MediaArtwork}.</li>
@@ -57,6 +58,7 @@ final class SystemUiRuntime {
     private final Set<String> warnings = new HashSet<>();
 
     private DeviceSignals signals;
+    private StockBattery stockBattery;
     private NotificationCorners corners;
     private MusicWaves waves;
     private Context context;
@@ -122,6 +124,11 @@ final class SystemUiRuntime {
 
         resolve("Wi-Fi state", this::installWifi);
         resolve("charging animation", this::installChargingAnimation);
+        resolve("Samsung battery shape", () -> {
+            StockBattery hooks = new StockBattery(this);
+            hooks.install();
+            stockBattery = hooks;
+        });
         resolve("notification corners", () -> {
             NotificationCorners hooks = new NotificationCorners(this);
             hooks.install();
@@ -299,6 +306,8 @@ final class SystemUiRuntime {
         // Each part on its own: a problem in the status bar must not reach the notification and
         // music card options, which have their own settings and ignore the status bar switch.
         resolve("status bar settings", this::refresh);
+        // Posted: the settings can arrive while Compose is building the bar.
+        if (stockBattery != null) main.post(stockBattery::settingsChanged);
         resolve("notification corner settings", () -> {
             if (corners != null) corners.settingsChanged(before, next);
         });

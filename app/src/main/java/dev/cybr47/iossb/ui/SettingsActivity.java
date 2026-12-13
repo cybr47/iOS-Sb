@@ -176,7 +176,8 @@ public final class SettingsActivity extends Activity {
 
     private void buildStatusPage(Page page) {
         LinearLayout general = page.section("General");
-        enabled = toggle(general, "Enable iOS status bar", null, checked ->
+        enabled = toggle(general, "Enable iOS status bar",
+                "When off, One UI's own battery gets a seamless pill shape.", checked ->
                 save(connection.settings().withEnabled(checked)));
         percent = dropdown(general, "Battery percentage", new String[]{
                 "Show only in Quick Settings", "Show everywhere", "Hide everywhere"

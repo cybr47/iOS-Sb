@@ -57,7 +57,7 @@ The app follows One UI's look (Samsung's SESL components): an extended app bar w
 
 ## Recovery and compatibility
 
-Turn off **Enable iOS status bar** to restore Samsung's icons. If the app or framework service is unavailable, disable **iBar** in LSPosed Manager and reboot. LSPosed activation, module updates and removal require a fresh System UI process.
+Turn off **Enable iOS status bar** to restore Samsung's icons. One UI's own battery then gets a seamless pill shape, on the home bar, the lock screen and the Quick Settings header; its number, charging icon, size and colours stay Samsung's. Disable the module for the untouched battery. If the app or framework service is unavailable, disable **iBar** in LSPosed Manager and reboot. LSPosed activation, module updates and removal require a fresh System UI process.
 
 How it works: the module asks Samsung's `StatusIconContainer` to ignore the `wifi`, `mobile` and `airplane` slots (the same mechanism One UI uses for privacy icons), adds one icon view before the battery, and sets Samsung's Compose battery to `GONE`. It also shows iOS drawings in One UI's own Bluetooth, alarm, VPN, wired headphones, portrait lock, screen mirroring, screen recording and TTY icons, keeping their place, size and behaviour. Hotspot, sound mode, Do Not Disturb, location, camera and microphone indicators, VoLTE, NFC and every icon not listed keep Samsung's artwork.
 

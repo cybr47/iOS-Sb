@@ -106,9 +106,23 @@ Rules:
 * Samsung's drawable is kept and put back when the module is switched off, the bar is detached, One UI removes the view, or a swap fails. If One UI has set something newer, that stays.
 * An unknown resource drops that icon. A missing class or field turns only this feature off. A symbol that fails once is not tried again in that bar, and is reported once.
 
+## Samsung's battery with the iOS status bar off
+
+| Verified symbol | Use |
+| --- | --- |
+| `battery.SamsungBatteryKt.SamsungBattery` → `battery.view.SamsungBatteryComposeViewKt.SamsungBatteryComposeView` | One composable draws the battery of the home bar, the lock screen and the Quick Settings header. |
+| `SamsungBatteryComposeViewKt$$ExternalSyntheticLambda0.invoke(DrawScope)`; `f$0` (boolean, pill shown), `f$1` (`BatteryLayoutState`) | Draws three layers when `f$0` is set: a rounded rectangle with half-circle ends in `frameColor`, the uncharged part in `backgroundColor` (`SrcIn`, clipped), the charged part in `gaugeColor`. Then the icon and the number, whatever `f$0` is. |
+| `BatteryLayoutState.displayLevel`, `isFixedPercent`, `isFull`, `isRtl` | Up to 4% only the frame is drawn, from 96% the charged part is full, and the fixed low level is 15% of the width. |
+
+`StockBattery` (0.6.2) intercepts that one `invoke`, and only acts while Remote Preferences are connected, **Enable iOS status bar** is off and `f$0` is set. It draws the pill with `BatteryPill` from the same size, level and colours, then runs Samsung's code with `f$0` cleared, so the icon and the number are Samsung's. `f$0` is put back afterwards, also after an error. The lambda is found by its fields, not its number. Anything unexpected leaves Samsung's battery, for good until System UI restarts, and is reported once. The Compose runtime is not hooked. One `MutableState` is read while drawing, so that flipping the switch redraws a battery already on screen; without it the shape would change at the next level or colour change.
+
+`BatteryPill` starts each end 1.528665 half-heights before the tip, as iOS's continuous corners do. Curvature grows evenly from zero over the first part of the curve and is constant round the tip, so nothing marks where the straight edge ends. A pill too short for that gets a shorter ease-in, down to a half circle. Every pixel is painted once, in the colour Samsung's layers add up to, and `SmoothShape` gives the edge full smoothing. The pill is never larger than Samsung's.
+
+Not changed: One UI's charging animation on plugging in (`ChargingVIKt`) is a separate drawing and keeps Samsung's shape for the second or two it plays.
+
 ## Hooks
 
-0.5.0 to 0.6.1 add no hook. 0.6.0 connects to the settings before either bar is bound, and applies status bar, notification and music card settings separately, so the notification options work with the iOS status bar off or unavailable. Existing hooks run in LSPosed's protective mode, so an exception in the module does not reach SystemUI.
+0.5.0 to 0.6.1 add no hook; 0.6.2 adds one, for Samsung's battery. 0.6.0 connects to the settings before either bar is bound, and applies status bar, notification and music card settings separately, so the notification options work with the iOS status bar off or unavailable. Existing hooks run in LSPosed's protective mode, so an exception in the module does not reach SystemUI.
 
 | Hook | Purpose | Runs | Samsung's method |
 | --- | --- | --- | --- |
@@ -118,6 +132,7 @@ Rules:
 | `BatteryControllerImpl.onReceive`, `updatePowerSave` | Read level, charging, power saving | On battery events | Unchanged, read only |
 | `JavaAdapter`, `WifiRepositoryImpl` constructors | Read One UI's Wi-Fi level | Once | Unchanged, read only |
 | `HomeStatusBarViewModelImpl$shouldHomeStatusBarBeVisible$1.invoke` | Keep the bar visible during the charging animation | On visibility changes | Called with its fifth argument set to false |
+| `SamsungBatteryComposeViewKt$$ExternalSyntheticLambda0.invoke` | Seamless pill with the iOS status bar off | When Samsung's battery is drawn | Called with its pill flag cleared; unchanged while the iOS bar is on |
 | Notification corners, music waves, artwork | See below and above | See "Battery and performance" | 0.6.0 changes only the corner path and the blur radius |
 
 The visibility hook is the only status bar hook that changes a value One UI computes. It is limited to the charging animation; the secure camera and other reasons to hide the bar still apply.
@@ -134,6 +149,7 @@ The visibility hook is the only status bar hook that changes a value One UI comp
 - Smart connectivity: Wi-Fi on/off, mobile data on/off, 4G/5G switch, airplane mode, no SIM, emergency only, dual SIM.
 - Shade header: icons visible in both Quick Settings and the notification shade, carrier hidden, header tint, privacy chip.
 - Battery: 0–100%, charging, power saving, percentage modes.
+- iOS status bar off: battery shape on the home bar, lock screen and Quick Settings header, with and without the number, charging, at low and full level, light and dark, and the switch flipped while the battery is visible.
 - Recovery: master switch live, System UI restart, LSPosed disablement.
 - Coexistence: OneUIX Smart Connectivity off, LiveIsland, ShadeSwitch.
 
