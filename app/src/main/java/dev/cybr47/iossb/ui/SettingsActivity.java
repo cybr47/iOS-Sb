@@ -36,9 +36,6 @@ public final class SettingsActivity extends Activity {
     private OneUi ui;
     private OneUi.SwitchRow enabled, combineSignal, networkType, continuous, samsungBattery;
     private Spinner percent, musicWaves, samsungPercent;
-    private SeekBar samsungSize, samsungOffset;
-    private TextView samsungSizeLabel, samsungOffsetLabel;
-    private View samsungSizeBlock, samsungOffsetBlock, samsungReset;
     private SeekBar iconScale, iconOffset, iconGap, clockGap, roundness, mediaRoundness;
     /** The One UI 6 battery's own size and height, in tenths of a dp. */
     private SeekBar samsungSize, samsungOffset;
