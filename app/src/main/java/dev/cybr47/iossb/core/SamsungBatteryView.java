@@ -36,7 +36,10 @@ public final class SamsungBatteryView extends View {
     private final TextPaint text = new TextPaint(TextPaint.ANTI_ALIAS_FLAG | TextPaint.SUBPIXEL_TEXT_FLAG);
     private final TextPaint warning = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
     private final int error;
-    private final float iconWidth, iconHeight, gap;
+    private final float gap, density;
+    /** Whole pixels, from the size setting; the width keeps One UI 6's proportion. */
+    private float iconWidth, iconHeight, offset;
+    private int size = BarSettings.DEFAULT_SAMSUNG_SIZE;
     private float warningHeight;
     private Typeface typeface = IosCluster.SYSTEM_FONT;
     private BarSettings.SamsungPercent placement = BarSettings.SamsungPercent.LEFT;
@@ -46,9 +49,7 @@ public final class SamsungBatteryView extends View {
 
     public SamsungBatteryView(Context context) {
         super(context);
-        float density = getResources().getDisplayMetrics().density;
-        iconWidth = Math.max(1, Math.round(SamsungSpec.WIDTH_DP * density));
-        iconHeight = Math.max(1, Math.round(SamsungSpec.HEIGHT_DP * density));
+        density = getResources().getDisplayMetrics().density;
         gap = SamsungSpec.PERCENT_GAP_DP * density;
         TypedArray values = context.obtainStyledAttributes(new int[] {android.R.attr.colorError});
         error = values.getColor(0, FALLBACK_ERROR);
@@ -57,8 +58,7 @@ public final class SamsungBatteryView extends View {
         body.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC));
         warning.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         warning.setTextAlign(Paint.Align.CENTER);
-        warning.setTextSize(SamsungSpec.TEXT_RATIO * iconHeight);
-        warningHeight = -warning.getFontMetrics().ascent;
+        resize(BarSettings.DEFAULT_SAMSUNG_SIZE);
         text.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12.5f,
                 getResources().getDisplayMetrics()));
         text.setTypeface(Typeface.create(typeface, 500, false));
@@ -79,13 +79,27 @@ public final class SamsungBatteryView extends View {
         return path;
     }
 
-    /** Updates level, charging and the percentage position; redraws only on a change. */
+    /** The icon's size from its height in tenths of a dp; "!" scales with it. */
+    private void resize(int tenthsOfDp) {
+        size = tenthsOfDp;
+        iconHeight = Math.max(1, Math.round(tenthsOfDp / 10f * density));
+        iconWidth = SamsungSpec.widthFor((int) iconHeight);
+        warning.setTextSize(SamsungSpec.TEXT_RATIO * iconHeight);
+        warningHeight = -warning.getFontMetrics().ascent;
+    }
+
+    /** Updates level, charging, size, height and the percentage position; redraws only on a change. */
     public void setContent(BarSettings settings, BarState.Battery battery) {
         BarSettings.SamsungPercent placement = settings.samsungPercent();
         int level = battery.level();
         boolean charging = battery.charging();
-        if (placement == this.placement && level == this.level && charging == this.charging) return;
-        boolean resize = placement != this.placement || level != this.level;
+        float shift = settings.samsungOffset() / 10f * density;
+        boolean sized = settings.samsungSize() != size;
+        if (placement == this.placement && level == this.level && charging == this.charging && !sized
+                && shift == offset) return;
+        boolean resize = placement != this.placement || level != this.level || sized;
+        if (sized) resize(settings.samsungSize());
+        offset = shift;
         this.placement = placement;
         this.level = level;
         this.charging = charging;
@@ -126,7 +140,8 @@ public final class SamsungBatteryView extends View {
     protected void onDraw(Canvas canvas) {
         if (level < 0) return;
         float darkness = SamsungSpec.darkness(tint);
-        float centerY = getHeight() / 2f;
+        // Whole pixels, so the body's edges stay sharp at any height; positive offsets move it up.
+        float centerY = Math.round(getHeight() / 2f - offset);
         float x = getPaddingLeft();
         if (placement == BarSettings.SamsungPercent.LEFT) {
             text.setColor(tint);

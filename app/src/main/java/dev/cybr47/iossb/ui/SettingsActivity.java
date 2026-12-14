@@ -36,7 +36,14 @@ public final class SettingsActivity extends Activity {
     private OneUi ui;
     private OneUi.SwitchRow enabled, combineSignal, networkType, continuous, samsungBattery;
     private Spinner percent, musicWaves, samsungPercent;
+    private SeekBar samsungSize, samsungOffset;
+    private TextView samsungSizeLabel, samsungOffsetLabel;
+    private View samsungSizeBlock, samsungOffsetBlock, samsungReset;
     private SeekBar iconScale, iconOffset, iconGap, clockGap, roundness, mediaRoundness;
+    /** The One UI 6 battery's own size and height, in tenths of a dp. */
+    private SeekBar samsungSize, samsungOffset;
+    private TextView samsungSizeLabel, samsungOffsetLabel;
+    private View samsungSizeBlock, samsungOffsetBlock, samsungReset;
     private TextView iconLabel, offsetLabel, iconGapLabel, gapLabel, roundnessLabel, mediaLabel;
     private Page statusPage, notificationPage;
     private TabBar tabBar;
@@ -207,6 +214,27 @@ public final class SettingsActivity extends Activity {
         for (int i = 0; i < placements.length; i++) placementLabels[i] = placements[i].label;
         samsungPercent = dropdown(samsung, "Battery percentage", placementLabels,
                 position -> save(connection.settings().withSamsungPercent(placements[position])));
+        samsungSizeBlock = ui.block(null);
+        samsung.addView(samsungSizeBlock);
+        samsungSizeLabel = ui.title("");
+        ((LinearLayout) samsungSizeBlock).addView(samsungSizeLabel);
+        samsungSize = fineSlider((LinearLayout) samsungSizeBlock, BarSettings.MIN_SAMSUNG_SIZE,
+                BarSettings.MAX_SAMSUNG_SIZE, value -> {
+                    samsungSizeLabel.setText(samsungSizeText(value));
+                    save(connection.settings().withSamsungSize(value));
+                });
+        samsungOffsetBlock = ui.block(null);
+        samsung.addView(samsungOffsetBlock);
+        samsungOffsetLabel = ui.title("");
+        ((LinearLayout) samsungOffsetBlock).addView(samsungOffsetLabel);
+        samsungOffset = fineSlider((LinearLayout) samsungOffsetBlock, -BarSettings.MAX_OFFSET * BarSettings.TENTHS,
+                BarSettings.MAX_OFFSET * BarSettings.TENTHS, value -> {
+                    samsungOffsetLabel.setText(samsungOffsetText(value));
+                    save(connection.settings().withSamsungOffset(value));
+                });
+        samsungReset = ui.action("Reset battery size and height",
+                () -> save(connection.settings().resetSamsungBattery()));
+        samsung.addView(samsungReset);
 
         LinearLayout resize = page.section("Resize status icons");
         iconTabs = new SegmentedTabs(ui, new String[] {"Status Bar", "Panel Icons"}, this::pickSurface);
@@ -482,6 +510,18 @@ public final class SettingsActivity extends Activity {
         return magnitude / 10 + "." + magnitude % 10;
     }
 
+    /** @param value the One UI 6 battery's height in tenths of a dp */
+    static String samsungSizeText(int value) {
+        return "Battery size: " + tenths(value) + " dp"
+                + (value == BarSettings.DEFAULT_SAMSUNG_SIZE ? " (default)" : "");
+    }
+
+    /** @param value vertical position in tenths of a dp, positive is up */
+    static String samsungOffsetText(int value) {
+        String sign = value > 0 ? "+" : value < 0 ? "-" : "";
+        return "Battery height: " + sign + tenths(value) + " dp" + (value == 0 ? " · centre" : "");
+    }
+
     /** @param value size in tenths of a percent */
     static String scaleText(BarSettings.StatusIcon icon, int value) {
         return icon.label + " size: " + tenths(value) + "%"
@@ -554,7 +594,17 @@ public final class SettingsActivity extends Activity {
         samsungPercent.setSelection(current.samsungPercent().ordinal());
         // Only with One UI's own status bar: greyed out while the iOS bar is on.
         available(samsungBattery, !current.enabled());
-        available(samsungPercent, !current.enabled() && current.samsungBattery());
+        boolean batteryOptions = !current.enabled() && current.samsungBattery();
+        available(samsungPercent, batteryOptions);
+        samsungSize.setProgress(current.samsungSize());
+        samsungSizeLabel.setText(samsungSizeText(current.samsungSize()));
+        samsungOffset.setProgress(current.samsungOffset());
+        samsungOffsetLabel.setText(samsungOffsetText(current.samsungOffset()));
+        samsungSize.setContentDescription("Battery size");
+        samsungOffset.setContentDescription("Battery height");
+        available(samsungSizeBlock, batteryOptions);
+        available(samsungOffsetBlock, batteryOptions);
+        available(samsungReset, batteryOptions);
         networkType.setChecked(current.networkType());
         showIconScale();
         roundness.setProgress(current.notificationRoundness());
@@ -656,8 +706,16 @@ public final class SettingsActivity extends Activity {
 
     /** Greys a row out and ignores taps on it while it does not apply. */
     private static void available(View row, boolean value) {
-        row.setEnabled(value);
         row.setAlpha(value ? 1f : .38f);
+        enable(row, value);
+    }
+
+    /** Disabling a layout alone leaves its sliders and buttons working, so it reaches the children. */
+    private static void enable(View view, boolean value) {
+        view.setEnabled(value);
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) enable(group.getChildAt(i), value);
+        }
     }
 
     private OneUi.SwitchRow toggle(LinearLayout card, String label, String summary, Consumer<Boolean> selected) {

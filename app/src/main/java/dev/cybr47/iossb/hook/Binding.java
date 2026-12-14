@@ -99,6 +99,9 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
         LinearLayout.LayoutParams batteryParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
         batteryParams.gravity = android.view.Gravity.CENTER_VERTICAL;
+        // Room for a larger or moved battery, as for the cluster; the bar keeps its height.
+        batteryParams.topMargin = -room;
+        batteryParams.bottomMargin = -room;
         host.addView(samsung, host.indexOfChild(cluster) + 1, batteryParams);
         root.addOnAttachStateChangeListener(this);
         observer = root.getViewTreeObserver();
@@ -119,6 +122,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
                 samsung.setContent(runtime.settings(), runtime.state().battery());
                 samsung.setTypeface(runtime.typeface());
                 refreshTint();
+                unclip(runtime.settings().samsungOverflows());
             }
             if (active) {
                 cluster.setContent(runtime.settings(), runtime.state());
@@ -153,6 +157,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
         samsungActive = false;
         samsung.setVisibility(View.GONE);
         showBatteries();
+        unclip(false);
     }
 
     /** Puts back Samsung's batteries hidden by either mode, unless One UI changed them since. */

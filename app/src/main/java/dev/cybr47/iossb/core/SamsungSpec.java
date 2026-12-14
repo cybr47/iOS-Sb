@@ -14,6 +14,11 @@ public final class SamsungSpec {
     static final float VIEW_W = 8f, VIEW_H = 14f;
     /** The drawable's size in dp ({@code status_bar_battery_icon_width} / {@code _height}). */
     public static final float WIDTH_DP = 7.8f, HEIGHT_DP = 13f;
+    /** Whole pixels for a battery {@code heightPx} tall, keeping One UI 6's 7.8 : 13 proportion. */
+    public static int widthFor(int heightPx) {
+        return Math.max(1, Math.round(heightPx * WIDTH_DP / HEIGHT_DP));
+    }
+
     /** Space between the percentage and the icon, in dp ({@code battery_level_margin_end}). */
     public static final float PERCENT_GAP_DP = 2f;
 
