@@ -72,15 +72,24 @@ public final class IosGlyphs {
         canvas.restoreToCount(saved);
     }
 
-    public void signal(Canvas canvas, float left, float centerY, float scale, int tint, int bars) {
-        int saved = origin(canvas, left, centerY, scale, IosSpec.SIGNAL_H);
+    /**
+     * The bars are drawn in pixels with every straight edge on a pixel boundary: at a fractional
+     * scale their sides would otherwise fall inside a pixel and blur, unlike the curved icons.
+     * All bars share one whole-pixel width; only the spacing between them may differ by a pixel.
+     *
+     * @param shiftX how far the canvas is moved right of the pixel grid, in px (0 for none)
+     */
+    public void signal(Canvas canvas, float left, float centerY, float scale, int tint, int bars,
+                       float shiftX) {
+        float width = Math.max(1f, Math.round(IosSpec.BAR_W * scale));
+        float bottom = Math.round(centerY + IosSpec.SIGNAL_H * scale / 2f);
+        float radius = Math.min(IosSpec.BAR_RADIUS * scale, width / 2f);
         for (int i = 0; i < 4; i++) {
             fill(tint, i < bars ? 1f : IosSpec.INACTIVE);
-            float x = i * IosSpec.BAR_STEP;
-            canvas.drawRoundRect(x, IosSpec.SIGNAL_H - IosSpec.barHeight(i), x + IosSpec.BAR_W,
-                    IosSpec.SIGNAL_H, IosSpec.BAR_RADIUS, IosSpec.BAR_RADIUS, paint);
+            float x = Math.round(left + shiftX + i * IosSpec.BAR_STEP * scale) - shiftX;
+            float top = bottom - Math.max(width, Math.round(IosSpec.barHeight(i) * scale));
+            canvas.drawRoundRect(x, top, x + width, bottom, radius, radius, paint);
         }
-        canvas.restoreToCount(saved);
     }
 
     /** {@code warning}: connected without internet, shown as a small "!" after the fan. */

@@ -182,7 +182,8 @@ public final class IosCluster extends View {
             if (first != null) x += gap(BarSettings.StatusIcon.SIGNAL);
             else first = BarSettings.StatusIcon.SIGNAL;
             if (canvas != null) {
-                glyphs.signal(canvas, x, y(BarSettings.StatusIcon.SIGNAL), signalScale, tint, radio.displayedCellBars());
+                glyphs.signal(canvas, x, y(BarSettings.StatusIcon.SIGNAL), signalScale, tint, radio.displayedCellBars(),
+                        leadingFraction);
             }
             x += IosGlyphs.signalWidth(signalScale);
         }
