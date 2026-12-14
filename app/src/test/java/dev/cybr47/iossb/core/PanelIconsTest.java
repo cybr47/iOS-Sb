@@ -40,7 +40,7 @@ public class PanelIconsTest {
         BarSettings value = BarSettings.DEFAULT.withScale(StatusIcon.SIGNAL, false, 1100)
                 .withScale(StatusIcon.SIGNAL, true, 900).withOffset(StatusIcon.NFC, true, 7)
                 .withGap(StatusIcon.HEADSET, true, -20);
-        assertTrue(value.encode().startsWith("10\n"));
+        assertTrue(value.encode().startsWith("11\n"));
         BarSettings decoded = BarSettings.decode(value.encode());
         assertEquals(value, decoded);
         assertEquals(900, decoded.scaleTenths(StatusIcon.SIGNAL, true));

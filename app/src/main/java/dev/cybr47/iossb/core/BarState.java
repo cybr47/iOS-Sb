@@ -42,12 +42,12 @@ public record BarState(Radio radio, Battery battery) {
         }
 
         /**
-         * Smart connectivity: the home bar hides the mobile signal while Wi-Fi is connected.
-         * The Quick Settings header always shows it.
+         * With Wi-Fi and mobile signal combined, the home bar hides the mobile signal while Wi-Fi
+         * is connected; separated, it shows both. The Quick Settings header always shows it.
          */
-        public boolean showsCellular(boolean panel) {
+        public boolean showsCellular(boolean panel, boolean combine) {
             if (airplane() || service == MobileService.NO_SIM) return false;
-            return panel || !wifi();
+            return panel || !combine || !wifi();
         }
 
         public int displayedCellBars() {

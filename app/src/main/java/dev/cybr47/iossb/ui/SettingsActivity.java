@@ -34,7 +34,7 @@ public final class SettingsActivity extends Activity {
 
     private SettingsConnection connection;
     private OneUi ui;
-    private OneUi.SwitchRow enabled, networkType, continuous;
+    private OneUi.SwitchRow enabled, combineSignal, networkType, continuous;
     private Spinner percent, musicWaves;
     private SeekBar iconScale, iconOffset, iconGap, clockGap, roundness, mediaRoundness;
     private TextView iconLabel, offsetLabel, iconGapLabel, gapLabel, roundnessLabel, mediaLabel;
@@ -190,8 +190,11 @@ public final class SettingsActivity extends Activity {
                 .withBatteryPercent(BarSettings.BatteryPercent.values()[position])));
 
         LinearLayout network = page.section("Mobile network");
+        combineSignal = toggle(network, "Combine Wi-Fi and mobile signal",
+                "Hides the mobile signal bars in the status bar while Wi-Fi is connected. Off shows both.",
+                checked -> save(connection.settings().withCombineSignal(checked)));
         networkType = toggle(network, "Show 4G / 5G on mobile data",
-                "The status bar hides mobile signal while Wi-Fi is connected.",
+                "Shown after the signal bars while Wi-Fi is off.",
                 checked -> save(connection.settings().withNetworkType(checked)));
 
         LinearLayout resize = page.section("Resize status icons");
@@ -535,6 +538,7 @@ public final class SettingsActivity extends Activity {
         if (statusPage.title.getVisibility() != View.VISIBLE) statusPage.subtitle.setVisibility(View.GONE);
         enabled.setChecked(current.enabled());
         percent.setSelection(current.batteryPercent().ordinal());
+        combineSignal.setChecked(current.combineSignal());
         networkType.setChecked(current.networkType());
         showIconScale();
         roundness.setProgress(current.notificationRoundness());

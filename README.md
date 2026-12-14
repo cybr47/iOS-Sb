@@ -4,7 +4,7 @@ A standalone LSPosed module for the Galaxy S25 **SM-S931B** running Samsung One 
 
 | Bar | Left | Right |
 | --- | --- | --- |
-| Status bar (home screen and apps) | Samsung's clock, then its notification icons after an adjustable gap (6 dp by default) | One UI's system icons where One UI puts them, then the mobile signal (hidden while Wi-Fi is connected), 4G / 5G on mobile data, Wi-Fi, battery percentage and a horizontal battery with its terminal on the right |
+| Status bar (home screen and apps) | Samsung's clock, then its notification icons after an adjustable gap (6 dp by default) | One UI's system icons where One UI puts them, then the mobile signal (hidden while Wi-Fi is connected, unless Wi-Fi and mobile signal are separated), 4G / 5G on mobile data, Wi-Fi, battery percentage and a horizontal battery with its terminal on the right |
 | Quick Settings and notification shade header | Empty | One UI's system icons, then mobile signal and Wi-Fi side by side (always both), battery percentage and battery |
 
 Samsung's larger shade clock and date, the lock screen and always-on display are not changed.
@@ -23,6 +23,7 @@ The module requires modern API 102 and framework Remote Preferences. The saved t
 | --- | --- |
 | Enable iOS status bar | Applies or removes the iOS icons live. |
 | Battery percentage | **Show only in Quick Settings**, **Show everywhere** or **Hide everywhere**. The battery icon is always shown. |
+| Combine Wi-Fi and mobile signal | On (default): the status bar hides the mobile signal bars while Wi-Fi is connected. Off: both are shown. The Quick Settings header always shows both. |
 | Show 4G / 5G on mobile data | Shows the network type after the signal bars when Wi-Fi is off and mobile data is on. |
 | Resize status icons | Two tabs, **Status Bar** and **Panel Icons**, each with its own sizes. Pick an icon from the tab's grid, then set its size (50% to 150%), its height (up to 16 dp up or down) and the gap to its left, in steps of 0.1: drag the slider, tap − or +, or hold them. **Reset this icon** restores that icon only, **Reset all status bar icons** / **Reset all panel icons** restore every icon of that tab. |
 | Gap between clock and notification icons | 0 to 16 dp, 6 dp by default. |

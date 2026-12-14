@@ -110,7 +110,7 @@ public final class IosCluster extends View {
         if (state == null) return;
         BarState.Radio radio = state.radio();
         airplane = radio.airplane();
-        cellular = radio.showsCellular(panel);
+        cellular = radio.showsCellular(panel, settings.combineSignal());
         wifi = radio.wifi();
         network = radio.mobileText(panel, settings.networkType());
         networkShape = NetworkLabel.of(network);

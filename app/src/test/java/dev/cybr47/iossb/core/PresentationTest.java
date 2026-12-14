@@ -75,20 +75,23 @@ public class PresentationTest {
     @Test
     public void smartConnectivityHidesSignalOnlyInTheHomeBar() {
         BarState.Radio wifi = radio(BarState.MobileService.IN_SERVICE, 2, true);
-        assertFalse(wifi.showsCellular(false));
-        assertTrue(wifi.showsCellular(true));
+        assertFalse(wifi.showsCellular(false, true));
+        assertTrue(wifi.showsCellular(true, true));
+        // Separated, the status bar shows the mobile signal next to Wi-Fi.
+        assertTrue(wifi.showsCellular(false, false));
+        assertTrue(wifi.showsCellular(true, false));
         assertEquals("", wifi.mobileText(false, true));
         assertEquals("", wifi.mobileText(true, true));
 
         BarState.Radio cell = radio(BarState.MobileService.IN_SERVICE, -1, true);
-        assertTrue(cell.showsCellular(false));
-        assertTrue(cell.showsCellular(true));
+        assertTrue(cell.showsCellular(false, true));
+        assertTrue(cell.showsCellular(true, true));
         assertEquals("5G", cell.mobileText(false, true));
         assertEquals("", cell.mobileText(false, false));
         assertEquals("", radio(BarState.MobileService.IN_SERVICE, -1, false).mobileText(false, true));
 
-        assertFalse(radio(BarState.MobileService.AIRPLANE, 2, true).showsCellular(true));
-        assertFalse(radio(BarState.MobileService.NO_SIM, -1, false).showsCellular(true));
+        assertFalse(radio(BarState.MobileService.AIRPLANE, 2, true).showsCellular(true, true));
+        assertFalse(radio(BarState.MobileService.NO_SIM, -1, false).showsCellular(true, true));
         assertEquals("No SIM", radio(BarState.MobileService.NO_SIM, -1, false).mobileText(false, true));
         assertEquals("SOS", radio(BarState.MobileService.EMERGENCY_ONLY, -1, true).mobileText(false, true));
         assertEquals(0, radio(BarState.MobileService.NO_SERVICE, -1, true).displayedCellBars());
@@ -175,7 +178,7 @@ public class PresentationTest {
         assertEquals(value, decoded);
         assertEquals(30, decoded.mediaRoundness());
         assertEquals(70, decoded.notificationRoundness());
-        assertTrue(value.encode().startsWith("10\n"));
+        assertTrue(value.encode().startsWith("11\n"));
         // Independent of the notification slider, clamped to 0 to 100.
         BarSettings stock = BarSettings.DEFAULT.withContinuousCorners(false);
         assertFalse(stock.customMediaCorners());
@@ -240,6 +243,25 @@ public class PresentationTest {
         assertEquals(1000, old.scaleTenths(BarSettings.StatusIcon.CLOCK, false));
         assertEquals(0, old.offsetTenths(BarSettings.StatusIcon.CLOCK, false));
         assertEquals(BarSettings.DEFAULT, old);
+    }
+
+    @Test
+    public void combineSignalRoundTripsAndMigrates() {
+        assertTrue(BarSettings.DEFAULT.combineSignal());
+        BarSettings separate = BarSettings.DEFAULT.withMediaRoundness(40).withCombineSignal(false);
+        assertFalse(separate.combineSignal());
+        assertEquals(separate, BarSettings.decode(separate.encode()));
+        // Other edits keep it.
+        assertFalse(separate.resetIcons(false).resetIcons(true).withEnabled(false)
+                .withScale(BarSettings.StatusIcon.WIFI, true, 900).combineSignal());
+        // Version 10 had no option: the signal stays combined, everything else is kept.
+        String v10 = separate.encode().replaceFirst("^11", "10");
+        v10 = v10.substring(0, v10.lastIndexOf('\n'));
+        BarSettings migrated = BarSettings.decode(v10);
+        assertTrue(migrated.combineSignal());
+        assertEquals(40, migrated.mediaRoundness());
+        // A version 11 without its last field falls back to defaults.
+        assertEquals(BarSettings.DEFAULT, BarSettings.decode(v10.replaceFirst("^10", "11")));
     }
 
     /** {@code value} as version 9 wrote it: version 10 without the panel's fields. */

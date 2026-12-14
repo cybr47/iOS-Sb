@@ -15,8 +15,8 @@ android {
         applicationId = "dev.cybr47.iossb"
         minSdk = 33
         targetSdk = 37
-        versionCode = 22
-        versionName = "0.6.3"
+        versionCode = 23
+        versionName = "0.6.4"
     }
 
     buildTypes {

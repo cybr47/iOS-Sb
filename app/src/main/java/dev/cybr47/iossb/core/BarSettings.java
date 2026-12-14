@@ -29,12 +29,14 @@ import java.util.List;
  * @param panelScales    as {@code scales}, for the panel header; null copies {@code scales}
  * @param panelOffsets   as {@code offsets}, for the panel header; null copies {@code offsets}
  * @param panelGaps      as {@code gaps}, for the panel header; null copies {@code gaps}
+ * @param combineSignal  combine Wi-Fi and mobile signal: the status bar hides the mobile signal
+ *                       bars while Wi-Fi is connected; off shows both
  */
 public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolean networkType,
                           int clockGap, List<Integer> scales, int notificationRoundness,
                           boolean continuousCorners, List<Integer> offsets, List<Integer> gaps,
                           int mediaRoundness, MusicWaves musicWaves, List<Integer> panelScales,
-                          List<Integer> panelOffsets, List<Integer> panelGaps) {
+                          List<Integer> panelOffsets, List<Integer> panelGaps, boolean combineSignal) {
     public static final String GROUP = "status_bar";
     public static final String KEY = "settings";
     /** Icon sizes, heights and gaps are stored in tenths: 0.1% and 0.1 dp steps. */
@@ -181,6 +183,16 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         panelGaps = panelGaps == null ? gaps : gaps(panelGaps);
     }
 
+    /** Before the signal option: Wi-Fi and mobile signal are combined. */
+    public BarSettings(boolean enabled, BatteryPercent batteryPercent, boolean networkType,
+                       int clockGap, List<Integer> scales, int notificationRoundness,
+                       boolean continuousCorners, List<Integer> offsets, List<Integer> gaps,
+                       int mediaRoundness, MusicWaves musicWaves, List<Integer> panelScales,
+                       List<Integer> panelOffsets, List<Integer> panelGaps) {
+        this(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness, continuousCorners,
+                offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps, true);
+    }
+
     /** Before the panel had its own sizes: the panel shares the status bar's. */
     public BarSettings(boolean enabled, BatteryPercent batteryPercent, boolean networkType,
                        int clockGap, List<Integer> scales, int notificationRoundness,
@@ -239,10 +251,11 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     private BarSettings withIcons(boolean panel, List<Integer> scales, List<Integer> offsets, List<Integer> gaps) {
         return panel
                 ? new BarSettings(enabled, batteryPercent, networkType, clockGap, this.scales, notificationRoundness,
-                        continuousCorners, this.offsets, this.gaps, mediaRoundness, musicWaves, scales, offsets, gaps)
+                        continuousCorners, this.offsets, this.gaps, mediaRoundness, musicWaves, scales, offsets, gaps,
+                        combineSignal)
                 : new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
                         continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets,
-                        panelGaps);
+                        panelGaps, combineSignal);
     }
 
     private List<Integer> scales(boolean panel) {
@@ -259,22 +272,32 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
 
     public BarSettings withNotificationRoundness(int value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, value, continuousCorners,
-                offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps);
+                offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
+                combineSignal);
     }
 
     public BarSettings withMediaRoundness(int value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, gaps, value, musicWaves, panelScales, panelOffsets, panelGaps);
+                continuousCorners, offsets, gaps, value, musicWaves, panelScales, panelOffsets, panelGaps,
+                combineSignal);
     }
 
     public BarSettings withMusicWaves(MusicWaves value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, gaps, mediaRoundness, value, panelScales, panelOffsets, panelGaps);
+                continuousCorners, offsets, gaps, mediaRoundness, value, panelScales, panelOffsets, panelGaps,
+                combineSignal);
+    }
+
+    public BarSettings withCombineSignal(boolean value) {
+        return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
+                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
+                value);
     }
 
     public BarSettings withContinuousCorners(boolean value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness, value,
-                offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps);
+                offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
+                combineSignal);
     }
 
     /** Vertical offset in tenths of a dp, positive is up. */
@@ -366,22 +389,26 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
 
     public BarSettings withEnabled(boolean value) {
         return new BarSettings(value, batteryPercent, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps);
+                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
+                combineSignal);
     }
 
     public BarSettings withBatteryPercent(BatteryPercent value) {
         return new BarSettings(enabled, value, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps);
+                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
+                combineSignal);
     }
 
     public BarSettings withNetworkType(boolean value) {
         return new BarSettings(enabled, batteryPercent, value, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps);
+                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
+                combineSignal);
     }
 
     public BarSettings withClockGap(int value) {
         return new BarSettings(enabled, batteryPercent, networkType, value, scales, notificationRoundness,
-                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps);
+                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
+                combineSignal);
     }
 
     public static BarSettings read(SharedPreferences preferences) {
@@ -389,16 +416,17 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     }
 
     /**
-     * Version 10: switch, percentage, network type, clock gap, notification roundness, continuous
+     * Version 11: switch, percentage, network type, clock gap, notification roundness, continuous
      * corners, the icon count n, then n scales, n vertical offsets and n gaps in StatusIcon order
      * (new icons can be appended later), then the music card roundness and the music wave mode,
-     * then the panel's icon count and its scales, offsets and gaps the same way. Scales, offsets
-     * and gaps are in tenths. Version 9 ended after the wave mode (the panel shared the status
+     * then the panel's icon count and its scales, offsets and gaps the same way, then whether Wi-Fi
+     * and mobile signal are combined. Scales, offsets and gaps are in tenths. Version 10 lacked the
+     * last field (signal always combined). Version 9 ended after the wave mode (the panel shared the status
      * bar's values), version 8 lacked the wave mode, and version 7 had version 8's layout in whole
      * percent and dp.
      */
     public String encode() {
-        List<String> fields = new ArrayList<>(List.of("10", flag(enabled), batteryPercent.name(),
+        List<String> fields = new ArrayList<>(List.of("11", flag(enabled), batteryPercent.name(),
                 flag(networkType), Integer.toString(clockGap), Integer.toString(notificationRoundness),
                 flag(continuousCorners), Integer.toString(scales.size())));
         for (int value : scales) fields.add(Integer.toString(value));
@@ -410,11 +438,12 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         for (int value : panelScales) fields.add(Integer.toString(value));
         for (int value : panelOffsets) fields.add(Integer.toString(value));
         for (int value : panelGaps) fields.add(Integer.toString(value));
+        fields.add(flag(combineSignal));
         return String.join("\n", fields);
     }
 
     /**
-     * Reads versions 4 to 10; older versions get default offsets and gaps, and before version 10
+     * Reads versions 4 to 11; before version 11 Wi-Fi and mobile signal are combined; older versions get default offsets and gaps, and before version 10
      * the panel takes the status bar's sizes, offsets and gaps. Version 3 keeps
      * everything and maps its 4G / 5G size to {@link StatusIcon#NETWORK}; versions 1 and 2 keep
      * the switch and percentage mode.
@@ -423,7 +452,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         if (value == null) return DEFAULT;
         String[] fields = value.split("\n");
         try {
-            boolean v10 = fields[0].equals("10"), v9 = v10 || fields[0].equals("9"),
+            boolean v11 = fields[0].equals("11"), v10 = v11 || fields[0].equals("10"), v9 = v10 || fields[0].equals("9"),
                     v8 = v9 || fields[0].equals("8"), v7 = v8 || fields[0].equals("7");
             if (fields.length >= 8 && (v7 || fields[0].equals("6"))) {
                 int count = Integer.parseInt(fields[7]);
@@ -437,6 +466,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
                     gaps.add(Integer.parseInt(fields[8 + 2 * count + i]) * unit);
                 }
                 List<Integer> panelScales = null, panelOffsets = null, panelGaps = null;
+                boolean combineSignal = true;
                 if (v10) {
                     int start = 10 + 3 * count;
                     if (fields.length <= start) return DEFAULT;
@@ -450,13 +480,18 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
                         panelOffsets.add(Integer.parseInt(fields[start + 1 + panelCount + i]));
                         panelGaps.add(Integer.parseInt(fields[start + 1 + 2 * panelCount + i]));
                     }
+                    if (v11) {
+                        int flagAt = start + 1 + 3 * panelCount;
+                        if (fields.length <= flagAt) return DEFAULT;
+                        combineSignal = fields[flagAt].equals("1");
+                    }
                 }
                 return new BarSettings(fields[1].equals("1"), BatteryPercent.valueOf(fields[2]),
                         fields[3].equals("1"), Integer.parseInt(fields[4]), scales,
                         Integer.parseInt(fields[5]), fields[6].equals("1"), offsets, gaps,
                         v7 ? Integer.parseInt(fields[8 + 3 * count]) : DEFAULT_ROUNDNESS,
                         v9 ? MusicWaves.valueOf(fields[9 + 3 * count]) : MusicWaves.SMOOTH,
-                        panelScales, panelOffsets, panelGaps);
+                        panelScales, panelOffsets, panelGaps, combineSignal);
             }
             if (fields.length >= 7 && fields[0].equals("5")) {
                 List<Integer> scales = new ArrayList<>();
