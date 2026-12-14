@@ -19,7 +19,7 @@ import java.util.List;
  * @param offsets        vertical position of each {@link StatusIcon} in tenths of a dp, positive
  *                       moves it up (-160 to 160, so -16.0 to 16.0 dp; 0 is centred), in enum order
  * @param gaps           space to the left of each {@link StatusIcon} in tenths of a dp (0 to 160,
- *                       so 0.0 to 16.0 dp), in enum order
+ *                       so 0.0 to 16.0 dp; from -80 for One UI's own icons), in enum order
  * @param mediaRoundness music card corner radius, 0 to 100 percent of One UI's own
  * @param musicWaves     how the waves of One UI's music card animate
  */
@@ -37,7 +37,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     public static final int DEFAULT_ROUNDNESS = 100;
     /** Vertical offset range; the Quick Settings strip leaves this much room above and below. */
     public static final int MAX_OFFSET = 16;
-    public static final int MIN_ICON_GAP = 0, MAX_ICON_GAP = 16;
+    public static final int MIN_ICON_GAP = 0, MAX_ICON_GAP = 16, MIN_NATIVE_GAP = -8;
     public static final BarSettings DEFAULT = new BarSettings(true, BatteryPercent.EVERYWHERE, true,
             DEFAULT_CLOCK_GAP, List.of(), DEFAULT_ROUNDNESS, true, List.of(), List.of(), DEFAULT_ROUNDNESS,
             MusicWaves.SMOOTH);
@@ -58,7 +58,11 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         }
     }
 
-    /** Items of the resize menu, in its order: the iOS icons, then One UI's home clock. */
+    /**
+     * Icons whose size and position can be set: the iOS icons, One UI's home clock, and the icons
+     * One UI itself shows in its status icon strip. Saved settings refer to them by position, so
+     * new ones go at the end; {@link #HOME} and {@link #PANEL} give the order on screen.
+     */
     public enum StatusIcon {
         SIGNAL("Mobile signal", 4),
         NETWORK("4G / 5G", 3),
@@ -70,9 +74,37 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
          * One UI's clock on the home status bar (not the Quick Settings or shade clock). Size and
          * height only: its gap is "Gap between clock and notification icons".
          */
-        CLOCK("Clock", 0, false);
+        CLOCK("Clock", 0, false),
+
+        // One UI's own icons, by the framework's status_bar_* slot names.
+        HOTSPOT("Mobile hotspot", "hotspot"),
+        SILENT("Silent", "mute"),
+        VIBRATE("Vibrate", "volume"),
+        DO_NOT_DISTURB("Do Not Disturb", "zen"),
+        LOCATION("Location", "location"),
+        WORK_PROFILE("Work profile", "managed_profile"),
+        BLUETOOTH("Bluetooth", "bluetooth", "bluetooth_connected"),
+        VPN("VPN", "vpn"),
+        ALARM("Alarm", "alarm_clock"),
+        NFC("NFC", "nfc"),
+        HEADSET("Headphones", "headset"),
+        ROTATION("Rotation lock", "rotate"),
+        DATA_SAVER("Data saver", "data_saver");
+
+        /**
+         * Icons the home status bar can show. For One UI's icons this is the part of SystemUI's
+         * {@code config_status_bar_system_icon_allowlist} listed here: the home and lock screen
+         * bars drop every icon that is not in it.
+         */
+        public static final List<StatusIcon> HOME = List.of(SIGNAL, WIFI, NETWORK, AIRPLANE, BATTERY, PERCENT,
+                CLOCK, HOTSPOT, SILENT, VIBRATE, DO_NOT_DISTURB, LOCATION, WORK_PROFILE);
+        /** Icons outside that list, which One UI shows only in the Quick Settings and shade header. */
+        public static final List<StatusIcon> PANEL = List.of(BLUETOOTH, VPN, ALARM, NFC, HEADSET, ROTATION,
+                DATA_SAVER);
 
         public final String label;
+        /** Names of One UI's icon slots this stands for; empty for the icons the module draws. */
+        public final List<String> slots;
         /**
          * Space to the icon's left as the module has always drawn it. Airplane mode is the first
          * icon of the group, so its gap separates it from One UI's own system icons.
@@ -89,6 +121,25 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
             this.label = label;
             this.defaultGap = defaultGap;
             this.hasGap = hasGap;
+            slots = List.of();
+        }
+
+        /** An icon of One UI's: its gap is added to the space One UI leaves, so 0 is stock. */
+        StatusIcon(String label, String... slots) {
+            this.label = label;
+            this.slots = List.of(slots);
+            defaultGap = 0;
+            hasGap = true;
+        }
+
+        /** True for an icon One UI places itself. */
+        public boolean isNative() {
+            return !slots.isEmpty();
+        }
+
+        /** Smallest gap in dp. One UI's icons can also move closer together than stock. */
+        public int minGap() {
+            return isNative() ? MIN_NATIVE_GAP : MIN_ICON_GAP;
         }
     }
 
@@ -121,7 +172,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
             shifted.add(clamp(offset == null ? 0 : offset, -MAX_OFFSET * TENTHS, MAX_OFFSET * TENTHS));
             Integer gap = gaps != null && i < gaps.size() ? gaps.get(i) : null;
             spaced.add(clamp(gap == null ? icon.defaultGap * TENTHS : gap,
-                    MIN_ICON_GAP * TENTHS, MAX_ICON_GAP * TENTHS));
+                    icon.minGap() * TENTHS, MAX_ICON_GAP * TENTHS));
         }
         offsets = List.copyOf(shifted);
         gaps = List.copyOf(spaced);
@@ -171,11 +222,19 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
                 continuousCorners, next, gaps, mediaRoundness, musicWaves);
     }
 
-    /** Largest offset in either direction, in dp. */
-    public float maxOffset() {
-        int max = 0;
-        for (int value : offsets) max = Math.max(max, Math.abs(value));
-        return max / (float) TENTHS;
+    /** True when an icon can reach outside the space One UI's layout gives it. */
+    public boolean overflows() {
+        for (StatusIcon icon : StatusIcon.values()) {
+            if (offsetTenths(icon) != 0) return true;
+            if (icon.isNative() && (scaleTenths(icon) > DEFAULT_SCALE * TENTHS || gapTenths(icon) < 0)) return true;
+        }
+        return false;
+    }
+
+    /** True when the icon has a size, position or gap other than its default. */
+    public boolean adjusted(StatusIcon icon) {
+        return scaleTenths(icon) != DEFAULT_SCALE * TENTHS || offsetTenths(icon) != 0
+                || gapTenths(icon) != icon.defaultGap * TENTHS;
     }
 
     /** Space to the icon's left in tenths of a dp. */

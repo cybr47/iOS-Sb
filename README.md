@@ -1,6 +1,6 @@
-# Classic Status Bar
+# iBar
 
-A standalone LSPosed module for the Galaxy S25 **SM-S931B** running Samsung One UI 9.0 on Android 17. It keeps Samsung's status bar layout and swaps the connectivity, airplane mode and battery icons for iOS-style ones (battery from [Iconify](https://github.com/Mahmud0808/Iconify)). The configuration app appears in the launcher.
+A standalone LSPosed module for the Galaxy S25 **SM-S931B** running Samsung One UI 9.0 on Android 17. It keeps Samsung's status bar layout and swaps the connectivity, battery and several system icons for ones drawn to iOS 16 measurements. The configuration app appears in the launcher.
 
 | Bar | Left | Right |
 | --- | --- | --- |
@@ -12,8 +12,8 @@ Samsung's larger shade clock and date, the lock screen and always-on display are
 ## Install
 
 1. Download the newest ZIP from [Build APKs](https://github.com/cybr47/iOS-Sb/actions/workflows/build-apks.yml) and extract it. Each ZIP includes `app-debug.apk` and `app-release.apk`. A ZIP marked `release-unsigned` contains an installable debug APK and a release APK that requires signing.
-2. Install the signed APK. In LSPosed Manager, enable **Classic Status Bar** and select **System UI** (`com.android.systemui`) as its only scope.
-3. Restart SystemUI or reboot once so LSPosed injects the module. Open **Classic Status Bar** from the launcher. The status text shows the framework version, API and scope when the service connects.
+2. Install the signed APK. In LSPosed Manager, enable **iBar** and select **System UI** (`com.android.systemui`) as its only scope.
+3. Restart SystemUI or reboot once so LSPosed injects the module. Open **iBar** from the launcher. The status text shows the framework version, API and scope when the service connects.
 
 The module requires modern API 102 and framework Remote Preferences. The saved target-device log identifies LSPosed **2.2.2 (7954)** and successful API 102 attachment by an existing module. An earlier saved log identifies **2.2.1 (7943)** and the same API. The configuration app reports the connected framework's API. [LSPosed modern module guide](https://github.com/LSPosed/LSPosed/wiki/Develop-Xposed-Modules-Using-Modern-Xposed-API)
 
@@ -24,10 +24,19 @@ The module requires modern API 102 and framework Remote Preferences. The saved t
 | Enable iOS status bar | Applies or removes the iOS icons live. |
 | Battery percentage | **Show only in Quick Settings**, **Show everywhere** or **Hide everywhere**. The battery icon is always shown. |
 | Show 4G / 5G on mobile data | Shows the network type after the signal bars when Wi-Fi is off and mobile data is on. |
-| Resize status icons | Pick Mobile signal, 4G / 5G, Wi-Fi, Airplane mode, Battery, Battery percentage or Clock from the menu, then set its size (50% to 150%, 100% by default), its height (up to 16 dp up or down; shown as a percentage of that range with the dp in brackets, 0 is centred) and the gap to its left (0 to 16 dp; defaults are the module's original spacing: signal 4, 4G / 5G 3, Wi-Fi 4, percentage 6, battery 3, airplane mode 0). For the first icon of the group, usually mobile signal or Wi-Fi, moving the slider moves the whole group towards or away from One UI's own system icons by the same amount. Clock changes only the home status bar's clock (its text size and a vertical shift), never the clock in Quick Settings or the notification panel; it has no gap slider, since its gap is the setting below. All three move in steps of 0.1 (0.1% or 0.1 dp): drag the slider for large changes, tap − or + beside it for a single step, or hold to keep stepping. Applies to both bars. The icon group extends 16 dp above and below the strip, and clipping is lifted only while an icon is moved, so moved icons are not cut off. |
+| Resize status icons | Pick an icon from the grid, then set its size (50% to 150%), its height (up to 16 dp up or down) and the gap to its left, in steps of 0.1: drag the slider, tap − or +, or hold them. **Reset this icon** restores that icon only, **Reset all icons** restores every one. |
 | Gap between clock and notification icons | 0 to 16 dp, 6 dp by default. |
 
-Both previews use the same icon view that runs in System UI. Charging (green) takes precedence over power saving (yellow), which takes precedence over red at 20% or less.
+**Status bar icons** appear in the status bar and in Quick Settings: mobile signal, 4G / 5G, Wi-Fi, airplane mode, battery, battery percentage, clock, hotspot, silent, vibrate, Do Not Disturb, location and work profile. **Panel only icons** are ones One UI 9 shows only in the Quick Settings and notification panel header: Bluetooth, VPN, alarm, NFC, headphones, rotation lock and data saver.
+
+- Hotspot, silent, vibrate, Do Not Disturb, location, work profile, NFC and data saver keep Samsung's artwork at any size or position. The grid loads their pictures from System UI on the phone.
+- For the icons One UI places itself (hotspot onwards and the panel only icons) the gap is the change from One UI's spacing, from -8 to +16 dp.
+- For the first icon of the module's own group, usually mobile signal or Wi-Fi, the gap moves the whole group.
+- Clock changes only the status bar's clock, not the one in the panel. Its gap is the setting below.
+
+The height of the status bar itself cannot be changed. One UI uses that one value for the status bar's window and for the space every app leaves at the top, so changing it would mean changing window management. [Details](docs/implementation.md#status-bar-height)
+
+Battery colours follow iOS 16: yellow in power saving, then red at 20% or less, then green while charging. A phone charging at 20% or less therefore shows red with a bolt and turns green at 21%.
 
 The app keeps pending edits in private storage and syncs over LSPosed Remote Preferences. The launcher app works offline without an account.
 
@@ -38,9 +47,9 @@ The app follows One UI's look (Samsung's SESL components): an extended app bar w
 | Setting | Effect |
 | --- | --- |
 | Change notification roundness | 0% (square) to 100%, which is One UI 9's own maximum (`notification_corner_radius`, 36 dp). |
-| iOS continuous corners | Draws each corner with iOS-style continuous curvature (Figma's 60% corner smoothing), so there is no visible seam where the curve meets the straight edge. On by default. |
+| iOS continuous corners | Draws each corner with iOS-style continuous curvature (the shape UIKit draws, with its small kink smoothed out), so there is no visible seam where the curve meets the straight edge. On by default. |
 
-**Change music card roundness** sets the music card (Samsung's media player in the notification shade and Quick Settings) separately, 0% to 100% of One UI's own radius. iOS continuous corners apply to both. Changes reach cards already on screen right away. The blurred, tinted card One UI 9 draws behind each notification follows the setting too. With continuous corners its tint uses the continuous shape; the blur itself can only have circular corners, so it uses the same radius, which stays within a pixel of the continuous outline, so the white layer you see when pressing a notification lines up with the card. The music card's corners are cut with an anti-aliased mask instead of One UI's hard-edged clip, so the album art has smooth corners instead of pixelated ones. The settings view a notification turns into (long press, or the gear after a half swipe) takes the card's corners too.
+**Change music card roundness** sets the music card (Samsung's media player in the notification shade and Quick Settings) separately, 0% to 100% of One UI's own radius. iOS continuous corners apply to both. Changes reach cards already on screen right away. The blurred, tinted card One UI 9 draws behind each notification follows the setting too. With continuous corners its tint uses the continuous shape; the blur itself can only have circular corners, so it uses a radius 2% larger, which stays within a pixel of the continuous outline, so the white layer you see when pressing a notification lines up with the card. The music card's corners are cut with an anti-aliased mask instead of One UI's hard-edged clip, so the album art has smooth corners instead of pixelated ones. The settings view a notification turns into (long press, or the gear after a half swipe) takes the card's corners too.
 
 **Music card artwork:** One UI shows album art larger than the card at full size (a size check in its artwork binder is the wrong way round), so a 2000 x 2000 cover from Apple Music was uploaded to the GPU again on every pull-down, costing 13 to 19 ms in the first frame. The module scales such art down to the card's size before One UI processes it, which looks the same and keeps the pull-down smooth.
 
@@ -48,9 +57,9 @@ The app follows One UI's look (Samsung's SESL components): an extended app bar w
 
 ## Recovery and compatibility
 
-Turn off **Enable iOS status bar** to restore Samsung's icons. If the app or framework service is unavailable, disable **Classic Status Bar** in LSPosed Manager and reboot. LSPosed activation, module updates and removal require a fresh System UI process.
+Turn off **Enable iOS status bar** to restore Samsung's icons. One UI's own battery then gets a seamless pill shape, on the home bar, the lock screen and the Quick Settings header; its number, charging icon, size and colours stay Samsung's. Disable the module for the untouched battery. If the app or framework service is unavailable, disable **iBar** in LSPosed Manager and reboot. LSPosed activation, module updates and removal require a fresh System UI process.
 
-How it works: the module asks Samsung's `StatusIconContainer` to ignore the `wifi`, `mobile` and `airplane` slots (the same mechanism One UI uses for privacy icons), adds one icon view before the battery, and sets Samsung's Compose battery to `GONE`. Everything else, including VoLTE, alarms, NFC and privacy indicators, stays native.
+How it works: the module asks Samsung's `StatusIconContainer` to ignore the `wifi`, `mobile` and `airplane` slots (the same mechanism One UI uses for privacy icons), adds one icon view before the battery, and sets Samsung's Compose battery to `GONE`. It also shows iOS drawings in One UI's own Bluetooth, alarm, VPN, wired headphones, portrait lock, screen mirroring, screen recording and TTY icons, keeping their place, size and behaviour. Hotspot, sound mode, Do Not Disturb, location, camera and microphone indicators, VoLTE, NFC and every icon not listed keep Samsung's artwork.
 
 | Module | Compatibility |
 | --- | --- |
@@ -81,4 +90,4 @@ The stable application ID is `dev.cybr47.iossb`. A default CI debug signature be
 
 ## License
 
-The module includes icon geometry from Iconify, which is GPL-3.0, so this project is distributed under the [GNU General Public License v3.0](LICENSE). [Third-party notices](NOTICE.md)
+Earlier versions included icon geometry from Iconify, which is GPL-3.0. This project is distributed under the [GNU General Public License v3.0](LICENSE). [Third-party notices](NOTICE.md)

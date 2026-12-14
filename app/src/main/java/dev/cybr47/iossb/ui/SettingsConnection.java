@@ -18,7 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 final class SettingsConnection implements XposedServiceHelper.OnServiceListener {
-    private static final String TAG = "ClassicStatusBar";
+    private static final String TAG = "iBar";
     private static final String PENDING = "pending";
     private static final String TARGET = "com.android.systemui";
     private final Handler main = new Handler(Looper.getMainLooper());

@@ -19,8 +19,8 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import dev.cybr47.iossb.R;
 import dev.cybr47.iossb.core.BarSettings;
-import dev.cybr47.iossb.core.BarState;
 
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -29,12 +29,11 @@ public final class SettingsActivity extends Activity {
     /** One UI extended app bar height as a share of the window (SESL appbar height proportion). */
     private static final float APP_BAR_PROPORTION = .3976f;
     private static final int TOOLBAR_DP = 56;
-    /** Preview strip height: fits a 150% icon moved 16 dp from the centre either way. */
-    private static final int PREVIEW_HEIGHT_DP = 64;
+    /** One UI 9's largest notification corner radius, which 100% roundness stands for. */
+    private static final int ONE_UI_MAX_RADIUS_DP = 36;
 
     private SettingsConnection connection;
     private OneUi ui;
-    private PreviewBar home, panel;
     private OneUi.SwitchRow enabled, networkType, continuous;
     private Spinner percent, musicWaves;
     private SeekBar iconScale, iconOffset, iconGap, clockGap, roundness, mediaRoundness;
@@ -42,12 +41,12 @@ public final class SettingsActivity extends Activity {
     private Page statusPage, notificationPage;
     private TabBar tabBar;
     private TextView toolbarTitle;
-    private NotificationPreview notificationPreview;
     private int tab = TabBar.STATUS_BAR;
+    private IconPicker homeIcons, panelIcons;
+    private LinearLayout iconControls;
+    private View iconGapBlock;
     private BarSettings.StatusIcon selectedIcon = BarSettings.StatusIcon.SIGNAL;
-    private boolean iconMenuReady;
     private boolean applying;
-    private int scenario, previewBattery;
     private final Runnable changed = this::render;
 
     /** One scrolling tab: extended app bar header followed by list cards. */
@@ -97,6 +96,15 @@ public final class SettingsActivity extends Activity {
             return card;
         }
 
+        /** Another card of the same section. */
+        LinearLayout card() {
+            LinearLayout card = ui.card();
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.topMargin = ui.dp(12);
+            content.addView(card, params);
+            return card;
+        }
+
         void caption(String value) {
             content.addView(ui.caption(value));
         }
@@ -112,7 +120,7 @@ public final class SettingsActivity extends Activity {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(ui.page);
-        statusPage = new Page("Classic Status Bar");
+        statusPage = new Page(getString(R.string.app_name));
         notificationPage = new Page("Notifications");
         root.addView(statusPage.scroll, new FrameLayout.LayoutParams(-1, -1));
         root.addView(notificationPage.scroll, new FrameLayout.LayoutParams(-1, -1));
@@ -154,32 +162,22 @@ public final class SettingsActivity extends Activity {
         });
         setContentView(root);
         buildNotificationsPage(notificationPage);
-        if (savedInstanceState != null) tab = savedInstanceState.getInt("tab", TabBar.STATUS_BAR);
+        if (savedInstanceState != null) {
+            tab = savedInstanceState.getInt("tab", TabBar.STATUS_BAR);
+            int icon = savedInstanceState.getInt("icon", 0);
+            if (icon >= 0 && icon < BarSettings.StatusIcon.values().length) {
+                selectedIcon = BarSettings.StatusIcon.values()[icon];
+            }
+        }
         buildStatusPage(statusPage);
         showTab(tab);
         render();
     }
 
     private void buildStatusPage(Page page) {
-        LinearLayout previews = page.section("Live previews");
-        home = preview(previews, "Status bar", false);
-        panel = preview(previews, "Quick Settings and notifications", true);
-        dropdown(previews, "Preview connection", new String[]{
-                "Wi-Fi", "4G", "5G", "Mobile data off", "Wi-Fi without internet", "Airplane mode",
-                "Airplane mode with Wi-Fi", "No SIM", "Emergency calls only"
-        }, position -> {
-            scenario = position;
-            updatePreviews();
-        });
-        dropdown(previews, "Preview battery", new String[]{
-                "100%", "15% · Low battery", "39% · Charging", "62% · Power saving"
-        }, position -> {
-            previewBattery = position;
-            updatePreviews();
-        });
-
         LinearLayout general = page.section("General");
-        enabled = toggle(general, "Enable iOS status bar", null, checked ->
+        enabled = toggle(general, "Enable iOS status bar",
+                "When off, One UI's own battery gets a seamless pill shape.", checked ->
                 save(connection.settings().withEnabled(checked)));
         percent = dropdown(general, "Battery percentage", new String[]{
                 "Show only in Quick Settings", "Show everywhere", "Hide everywhere"
@@ -188,77 +186,20 @@ public final class SettingsActivity extends Activity {
 
         LinearLayout network = page.section("Mobile network");
         networkType = toggle(network, "Show 4G / 5G on mobile data",
-                "The status bar hides the mobile signal while Wi-Fi is connected. "
-                        + "Quick Settings always shows both.",
+                "The status bar hides mobile signal while Wi-Fi is connected.",
                 checked -> save(connection.settings().withNetworkType(checked)));
 
-        LinearLayout resize = page.section("Resize status icons");
-        // One icon menu drives three sliders: size, height and gap.
-        String[] icons = new String[BarSettings.StatusIcon.values().length];
-        for (int i = 0; i < icons.length; i++) icons[i] = BarSettings.StatusIcon.values()[i].label;
-        dropdown(resize, "Icon", icons, position -> {
-            selectedIcon = BarSettings.StatusIcon.values()[position];
-            showIconScale();
-            // The spinner reports its initial item on layout; only a real pick moves focus.
-            if (!iconMenuReady) {
-                iconMenuReady = true;
-                return;
-            }
-            // Move focus to the slider so the selected icon can be adjusted straight away.
-            iconScale.requestFocus();
-            ScrollView scroll = page.scroll;
-            scroll.post(() -> {
-                Rect area = new Rect();
-                iconLabel.getDrawingRect(area);
-                scroll.offsetDescendantRectToMyCoords(iconLabel, area);
-                scroll.smoothScrollTo(0, Math.max(0, area.top - ui.dp(120)));
-            });
-        });
-        LinearLayout sizeBlock = ui.block(null);
-        resize.addView(sizeBlock);
-        iconLabel = ui.title("");
-        sizeBlock.addView(iconLabel);
-        iconScale = fineSlider(sizeBlock, "Icon size", BarSettings.MIN_SCALE * BarSettings.TENTHS,
-                BarSettings.MAX_SCALE * BarSettings.TENTHS, value -> {
-            iconLabel.setText(scaleText(selectedIcon, value));
-            save(connection.settings().withScale(selectedIcon, value));
-        });
-        iconScale.setFocusable(true);
-
-        LinearLayout offsetBlock = ui.block(null);
-        resize.addView(offsetBlock);
-        offsetLabel = ui.title("");
-        offsetBlock.addView(offsetLabel);
-        iconOffset = fineSlider(offsetBlock, "Icon height", -BarSettings.MAX_OFFSET * BarSettings.TENTHS,
-                BarSettings.MAX_OFFSET * BarSettings.TENTHS, value -> {
-            offsetLabel.setText(offsetText(selectedIcon, value));
-            save(connection.settings().withOffset(selectedIcon, value));
-        });
-
-        LinearLayout iconGapBlock = ui.block(null);
-        resize.addView(iconGapBlock);
-        iconGapLabel = ui.title("");
-        iconGapBlock.addView(iconGapLabel);
-        iconGap = fineSlider(iconGapBlock, "Gap before icon", BarSettings.MIN_ICON_GAP * BarSettings.TENTHS,
-                BarSettings.MAX_ICON_GAP * BarSettings.TENTHS, value -> {
-                    iconGapLabel.setText(iconGapText(selectedIcon, value));
-                    save(connection.settings().withGap(selectedIcon, value));
-                });
-
-        resize.addView(ui.action("Reset this icon", () -> {
-            save(connection.settings().resetIcon(selectedIcon));
-            showIconScale();
-        }));
-        resize.addView(ui.action("Reset all icons", () -> {
+        LinearLayout home = page.section("Resize status icons");
+        homeIcons = new IconPicker(ui, "Status bar icons", BarSettings.StatusIcon.HOME, this::pickIcon);
+        home.addView(homeIcons);
+        LinearLayout panel = page.card();
+        panelIcons = new IconPicker(ui, "Panel only icons", BarSettings.StatusIcon.PANEL, this::pickIcon);
+        panel.addView(panelIcons);
+        buildIconControls();
+        page.card().addView(ui.action("Reset all icons", () -> {
             save(connection.settings().resetIcons());
             showIconScale();
         }));
-        page.caption("Pick an icon, then set its size (50% to 150%), its height (up to 16 dp up or down "
-                + "from the centre) and the gap to its left (0 to 16 dp), in steps of 0.1. Drag a slider for "
-                + "big changes; tap − or + for a 0.1 step, or hold it to keep stepping. Both bars and the "
-                + "previews use the same values. Clock changes only the home status bar's clock, never the "
-                + "one in Quick Settings or the notification panel, and has size and height only. When the "
-                + "icon is the first of the iOS group, its gap moves the whole group towards or away from One UI's own system icons (such as NFC) by the same amount.");
 
         LinearLayout clockSection = page.section("Clock");
         LinearLayout gapBlock = ui.block("Gap between clock and notification icons");
@@ -278,23 +219,87 @@ public final class SettingsActivity extends Activity {
             render();
             Toast.makeText(this, "Default settings restored", Toast.LENGTH_SHORT).show();
         }));
-        page.caption("Turn off the iOS status bar to restore Samsung's icons. After installing, updating, "
-                + "or disabling the module in LSPosed Manager, restart System UI or reboot.");
+        page.caption("To get Samsung's icons back, turn off the iOS status bar. Restart the phone after "
+                + "changing the module in LSPosed.");
         if (Build.VERSION.SDK_INT != 37 || !"SM-S931B".equals(Build.MODEL)) {
             page.caption("System UI hooks target the Galaxy S25 SM-S931B running One UI 9 on Android 17.");
         }
-        page.caption("Signal and battery icons: Iconify by Mahmud0808 (iOS signal pack, iOS 15 battery), GPL-3.0.");
+    }
+
+    /** Size, height and gap of the selected icon; {@link IconPicker} puts them below its row. */
+    private void buildIconControls() {
+        iconControls = new LinearLayout(this);
+        iconControls.setOrientation(LinearLayout.VERTICAL);
+        iconControls.setBackground(ui.rounded(ui.inset, 20));
+        iconControls.setClipToOutline(true);
+
+        LinearLayout sizeBlock = ui.block(null);
+        iconControls.addView(sizeBlock);
+        iconLabel = ui.title("");
+        sizeBlock.addView(iconLabel);
+        iconScale = fineSlider(sizeBlock, BarSettings.MIN_SCALE * BarSettings.TENTHS,
+                BarSettings.MAX_SCALE * BarSettings.TENTHS, value -> {
+                    iconLabel.setText(scaleText(selectedIcon, value));
+                    save(connection.settings().withScale(selectedIcon, value));
+                });
+
+        LinearLayout offsetBlock = ui.block(null);
+        iconControls.addView(offsetBlock);
+        offsetLabel = ui.title("");
+        offsetBlock.addView(offsetLabel);
+        iconOffset = fineSlider(offsetBlock, -BarSettings.MAX_OFFSET * BarSettings.TENTHS,
+                BarSettings.MAX_OFFSET * BarSettings.TENTHS, value -> {
+                    offsetLabel.setText(offsetText(selectedIcon, value));
+                    save(connection.settings().withOffset(selectedIcon, value));
+                });
+
+        LinearLayout gapBlock = ui.block(null);
+        iconGapBlock = gapBlock;
+        iconControls.addView(gapBlock);
+        iconGapLabel = ui.title("");
+        gapBlock.addView(iconGapLabel);
+        iconGap = fineSlider(gapBlock, BarSettings.MIN_ICON_GAP * BarSettings.TENTHS,
+                BarSettings.MAX_ICON_GAP * BarSettings.TENTHS, value -> {
+                    iconGapLabel.setText(iconGapText(selectedIcon, value));
+                    save(connection.settings().withGap(selectedIcon, value));
+                });
+
+        iconControls.addView(ui.action("Reset this icon", () -> {
+            save(connection.settings().resetIcon(selectedIcon));
+            showIconScale();
+        }));
+        placeIconControls();
+    }
+
+    /** Moves the controls below the selected icon's row and returns that row. */
+    private View placeIconControls() {
+        View first = homeIcons.select(selectedIcon, iconControls), second = panelIcons.select(selectedIcon, iconControls);
+        return first != null ? first : second;
+    }
+
+    private void pickIcon(BarSettings.StatusIcon icon) {
+        selectedIcon = icon;
+        View row = placeIconControls();
+        showIconScale();
+        ScrollView scroll = statusPage.scroll;
+        // Once laid out, scroll just far enough to show the controls, but keep the icon in view.
+        scroll.post(() -> {
+            Rect area = new Rect(0, 0, iconControls.getWidth(), iconControls.getHeight());
+            scroll.offsetDescendantRectToMyCoords(iconControls, area);
+            int low = area.bottom + ui.dp(12) - (scroll.getHeight() - scroll.getPaddingBottom());
+            area.set(0, 0, row.getWidth(), row.getHeight());
+            scroll.offsetDescendantRectToMyCoords(row, area);
+            int high = area.top - scroll.getPaddingTop() - ui.dp(TOOLBAR_DP + 8);
+            int y = scroll.getScrollY();
+            int target = Math.min(Math.max(y, low), Math.max(0, high));
+            if (target != y) scroll.smoothScrollTo(0, target);
+        });
     }
 
     private void buildNotificationsPage(Page page) {
         page.setSubtitle("Notification cards in the shade, on the lock screen and in pop-ups");
 
         LinearLayout shape = page.section("Notification shape");
-        LinearLayout previewBlock = ui.block(null);
-        notificationPreview = new NotificationPreview(this, ui.dark);
-        previewBlock.addView(notificationPreview, new LinearLayout.LayoutParams(-1, ui.dp(228)));
-        shape.addView(previewBlock);
-
         LinearLayout roundnessBlock = ui.block("Notification roundness");
         shape.addView(roundnessBlock);
         roundnessLabel = ui.summary("");
@@ -314,17 +319,14 @@ public final class SettingsActivity extends Activity {
             save(connection.settings().withMediaRoundness(value));
         });
         continuous = toggle(shape, "iOS continuous corners",
-                "Eases each corner into the straight edges, like iOS, so there is no visible "
-                        + "seam where the curve meets the flat side. Applies to notifications and the music card.",
+                "Corners flow into the straight edges, as on iOS.",
                 checked -> save(connection.settings().withContinuousCorners(checked)));
         shape.addView(ui.action("Reset notification shape", () -> {
             save(connection.settings().withNotificationRoundness(BarSettings.DEFAULT_ROUNDNESS)
                     .withMediaRoundness(BarSettings.DEFAULT_ROUNDNESS).withContinuousCorners(true));
             render();
         }));
-        page.caption("These options work even when the iOS status bar is turned off. The music card "
-                + "has its own roundness, in the shade and in Quick Settings. Cards on screen update "
-                + "right away.");
+        page.caption("Works with the iOS status bar on or off.");
 
         LinearLayout music = page.section("Music card");
         BarSettings.MusicWaves[] modes = BarSettings.MusicWaves.values();
@@ -332,10 +334,7 @@ public final class SettingsActivity extends Activity {
         for (int i = 0; i < modes.length; i++) labels[i] = modes[i].label;
         musicWaves = dropdown(music, "Music waves", labels,
                 position -> save(connection.settings().withMusicWaves(modes[position])));
-        page.caption("One UI redraws the music card's waves on every frame, even while you pull the "
-                + "shade down, which can make it stutter while music plays. Smooth keeps the waves but "
-                + "holds them still while the panel is moving, then lets them carry on. Off keeps them "
-                + "still, as when the music is paused. Works alongside ShadeSwitch.");
+        page.caption("Smooth pauses the waves while the panel is moving, so it opens without stutter.");
     }
 
     @Override
@@ -355,6 +354,7 @@ public final class SettingsActivity extends Activity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putInt("tab", tab);
+        outState.putInt("icon", selectedIcon.ordinal());
     }
 
     private Page current() {
@@ -407,7 +407,7 @@ public final class SettingsActivity extends Activity {
     }
 
     private static String roundnessText(int value) {
-        float dp = NotificationPreview.ONE_UI_MAX_RADIUS_DP * value / 100f;
+        float dp = (float) ONE_UI_MAX_RADIUS_DP * value / 100f;
         return value + "% · " + Math.round(dp) + " dp corner radius"
                 + (value == BarSettings.DEFAULT_ROUNDNESS ? " (One UI maximum)" : "");
     }
@@ -420,7 +420,6 @@ public final class SettingsActivity extends Activity {
     private void save(BarSettings next) {
         if (applying || next.equals(connection.settings())) return;
         connection.save(next);
-        updatePreviews();
     }
 
     /** A value in tenths with one decimal and no sign: 85 is "8.5". */
@@ -448,9 +447,15 @@ public final class SettingsActivity extends Activity {
                 + (value == 0 ? " · centre" : "");
     }
 
-    /** @param value gap in tenths of a dp */
+    /**
+     * The space to an icon's left. For One UI's own icons it is the change from One UI's spacing,
+     * so it has a sign.
+     *
+     * @param value gap in tenths of a dp
+     */
     static String iconGapText(BarSettings.StatusIcon icon, int value) {
-        return icon.label + " gap: " + tenths(value) + " dp"
+        String sign = value < 0 ? "-" : value > 0 && icon.isNative() ? "+" : "";
+        return icon.label + " gap: " + sign + tenths(value) + " dp"
                 + (value == icon.defaultGap * BarSettings.TENTHS ? " (default)" : "");
     }
 
@@ -462,26 +467,19 @@ public final class SettingsActivity extends Activity {
         int gap = current.gapTenths(selectedIcon);
         boolean wasApplying = applying;
         applying = true;
-        iconScale.setProgress(value - BarSettings.MIN_SCALE * BarSettings.TENTHS);
-        iconOffset.setProgress(offset + BarSettings.MAX_OFFSET * BarSettings.TENTHS);
-        iconGap.setProgress(gap - BarSettings.MIN_ICON_GAP * BarSettings.TENTHS);
+        iconScale.setProgress(value);
+        iconOffset.setProgress(offset);
+        iconGap.setMin(selectedIcon.minGap() * BarSettings.TENTHS);
+        iconGap.setProgress(gap);
         applying = wasApplying;
         iconScale.setContentDescription(selectedIcon.label + " size");
         iconOffset.setContentDescription(selectedIcon.label + " height");
         iconGap.setContentDescription(selectedIcon.label + " gap");
         iconLabel.setText(scaleText(selectedIcon, value));
         offsetLabel.setText(offsetText(selectedIcon, offset));
-        // The clock has no gap slider of its own ("Gap between clock and notification icons").
-        boolean hasGap = selectedIcon.hasGap;
-        iconGapLabel.setText(hasGap ? iconGapText(selectedIcon, gap)
-                : "Gap: not available for the clock. Use \"Gap between clock and notification icons\" below.");
-        iconGapLabel.setAlpha(hasGap ? 1f : .38f);
-        View gapRow = (View) iconGap.getParent();
-        gapRow.setAlpha(hasGap ? 1f : .38f);
-        if (gapRow instanceof ViewGroup group) {
-            for (int i = 0; i < group.getChildCount(); i++) group.getChildAt(i).setEnabled(hasGap);
-        }
-        iconGap.setFocusable(hasGap);
+        iconGapLabel.setText(iconGapText(selectedIcon, gap));
+        // The clock's gap has its own setting in the Clock section.
+        iconGapBlock.setVisibility(selectedIcon.hasGap ? View.VISIBLE : View.GONE);
     }
 
     private static String gapText(int value) {
@@ -507,46 +505,6 @@ public final class SettingsActivity extends Activity {
         clockGap.setProgress(current.clockGap() - BarSettings.MIN_CLOCK_GAP);
         gapLabel.setText(gapText(current.clockGap()));
         applying = false;
-        updatePreviews();
-    }
-
-    private void updatePreviews() {
-        if (home == null || panel == null) return;
-        BarState.MobileService service = switch (scenario) {
-            case 5, 6 -> BarState.MobileService.AIRPLANE;
-            case 7 -> BarState.MobileService.NO_SIM;
-            case 8 -> BarState.MobileService.EMERGENCY_ONLY;
-            default -> BarState.MobileService.IN_SERVICE;
-        };
-        BarState.Radio radio = new BarState.Radio(service, 3,
-                scenario == 0 || scenario == 4 || scenario == 6 ? 2 : -1,
-                scenario == 4, scenario == 1 || scenario == 2, scenario == 2 ? "5G" : "4G");
-        BarState.Battery battery = switch (previewBattery) {
-            case 1 -> new BarState.Battery(15, false, false);
-            case 2 -> new BarState.Battery(39, true, false);
-            case 3 -> new BarState.Battery(62, false, true);
-            default -> new BarState.Battery(100, false, false);
-        };
-        BarState snapshot = new BarState(radio, battery);
-        BarSettings current = connection.settings();
-        home.setContent(current, snapshot);
-        if (notificationPreview != null) notificationPreview.setSettings(current);
-        panel.setContent(current, snapshot);
-    }
-
-    private PreviewBar preview(LinearLayout card, String name, boolean isPanel) {
-        LinearLayout block = ui.block(null);
-        TextView label = ui.summary(name);
-        label.setPadding(0, 0, 0, ui.dp(8));
-        block.addView(label);
-        int background = ui.dark ? 0xffe9edff : 0xff212840;
-        PreviewBar bar = new PreviewBar(this, isPanel, ui.dark ? 0xff182138 : 0xfff2f5ff);
-        bar.setBackground(ui.rounded(background, 14));
-        // Fixed height with room for icons moved the full 16 dp up or down. Resizing it while a
-        // height slider is dragged would shift the whole page under the finger.
-        block.addView(bar, new LinearLayout.LayoutParams(-1, ui.dp(PREVIEW_HEIGHT_DP)));
-        card.addView(block);
-        return bar;
     }
 
     private SeekBar slider(LinearLayout parent, String description, int min, int max, int step,
@@ -575,14 +533,14 @@ public final class SettingsActivity extends Activity {
      * step by one: a tap for a single 0.1 step, holding to repeat. Dragging covers large changes;
      * the buttons make every 0.1 reachable on a phone-width track.
      */
-    private SeekBar fineSlider(LinearLayout parent, String description, int min, int max, IntConsumer changed) {
+    private SeekBar fineSlider(LinearLayout parent, int min, int max, IntConsumer changed) {
         SeekBar bar = ui.seekBar();
-        bar.setMax(max - min);
+        bar.setMax(max);
+        bar.setMin(min);
         bar.setKeyProgressIncrement(1);
-        bar.setContentDescription(description);
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (fromUser) changed.accept(min + progress);
+                if (fromUser) changed.accept(progress);
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
@@ -593,12 +551,12 @@ public final class SettingsActivity extends Activity {
         row.setClipToPadding(false);
         row.setClipChildren(false);
         int size = ui.dp(36);
-        row.addView(stepper(bar, min, -1, "−", description + ", 0.1 less", changed), new LinearLayout.LayoutParams(size, size));
+        row.addView(stepper(bar, -1, "−", "0.1 less", changed), new LinearLayout.LayoutParams(size, size));
         LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(0, -2, 1f);
         track.setMarginStart(ui.dp(4));
         track.setMarginEnd(ui.dp(4));
         row.addView(bar, track);
-        row.addView(stepper(bar, min, 1, "+", description + ", 0.1 more", changed), new LinearLayout.LayoutParams(size, size));
+        row.addView(stepper(bar, 1, "+", "0.1 more", changed), new LinearLayout.LayoutParams(size, size));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = ui.dp(8);
         parent.addView(row, params);
@@ -606,14 +564,13 @@ public final class SettingsActivity extends Activity {
     }
 
     /** A − or + button for {@link #fineSlider}: steps once on tap, repeats while held. */
-    private TextView stepper(SeekBar bar, int min, int direction, String symbol, String description,
-                             IntConsumer changed) {
+    private TextView stepper(SeekBar bar, int direction, String symbol, String description, IntConsumer changed) {
         TextView button = ui.stepButton(symbol, description);
         Runnable step = () -> {
-            int next = Math.max(0, Math.min(bar.getMax(), bar.getProgress() + direction));
+            int next = Math.max(bar.getMin(), Math.min(bar.getMax(), bar.getProgress() + direction));
             if (next == bar.getProgress()) return;
             bar.setProgress(next);
-            changed.accept(min + next);
+            changed.accept(next);
         };
         Runnable repeat = new Runnable() {
             @Override public void run() {

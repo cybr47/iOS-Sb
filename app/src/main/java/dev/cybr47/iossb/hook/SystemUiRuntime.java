@@ -38,6 +38,7 @@ import java.util.function.Consumer;
  * <li>constructors of {@code JavaAdapter} and {@code WifiRepositoryImpl}: Wi-Fi level;</li>
  * <li>{@code HomeStatusBarViewModelImpl$shouldHomeStatusBarBeVisible$1.invoke}: keep the bar
  * visible during One UI's charging animation, see {@link #installChargingAnimation()};</li>
+ * <li>the drawing of Samsung's own battery while the iOS bar is off, see {@link StockBattery};</li>
  * <li>notification corner hooks, see {@link NotificationCorners};</li>
  * <li>music card wave callbacks and shade motion events, see {@link MusicWaves};</li>
  * <li>the music card's artwork binder, see {@link MediaArtwork}.</li>
@@ -57,6 +58,7 @@ final class SystemUiRuntime {
     private final Set<String> warnings = new HashSet<>();
 
     private DeviceSignals signals;
+    private StockBattery stockBattery;
     private NotificationCorners corners;
     private MusicWaves waves;
     private Context context;
@@ -91,6 +93,7 @@ final class SystemUiRuntime {
             Field header = symbols.field(SamsungSymbols.HEADER, "header");
             after(symbols.method(SamsungSymbols.HEADER, "onViewAttached"), (receiver, args) -> {
                 if (!(header.get(receiver) instanceof ViewGroup group) || bindings.containsKey(group)) return;
+                start(group);
                 resolve("Quick Settings header views", () -> bind(new PanelBinding(this, group, receiver)));
             });
             after(symbols.method(SamsungSymbols.TINTED, "setTint", int.class, int.class), (receiver, args) -> {
@@ -121,6 +124,11 @@ final class SystemUiRuntime {
 
         resolve("Wi-Fi state", this::installWifi);
         resolve("charging animation", this::installChargingAnimation);
+        resolve("Samsung battery shape", () -> {
+            StockBattery hooks = new StockBattery(this);
+            hooks.install();
+            stockBattery = hooks;
+        });
         resolve("notification corners", () -> {
             NotificationCorners hooks = new NotificationCorners(this);
             hooks.install();
@@ -157,6 +165,7 @@ final class SystemUiRuntime {
         if (bindings.containsKey(group)) return true;
         if (!group.isAttachedToWindow() || SamsungSymbols.find(group, "system_icons") == null
                 || SamsungSymbols.find(group, "statusIcons") == null) return false;
+        start(group);
         resolve("home status bar views", () -> bind(new HomeBinding(this, group, dispatcher)));
         return true;
     }
@@ -210,16 +219,24 @@ final class SystemUiRuntime {
         });
     }
 
+    /**
+     * Connects to the settings as soon as either bar exists. This comes before the bar is bound,
+     * so the notification and music card options work even if the status bar part cannot run.
+     */
+    private void start(ViewGroup view) {
+        if (context != null) return;
+        context = view.getContext().getApplicationContext();
+        if (context == null) context = view.getContext();
+        connectPreferences();
+    }
+
     private void bind(Binding binding) throws ReflectiveOperationException {
         try {
             binding.attach();
             bindings.put(binding.root, binding);
-            if (context == null) {
-                context = binding.root.getContext().getApplicationContext();
-                if (context == null) context = binding.root.getContext();
+            if (signals == null) {
                 signals = new DeviceSignals(context, main, this::refresh,
                         error -> problem("Android radio or battery callback unavailable", error));
-                connectPreferences();
             }
             refresh();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
@@ -286,9 +303,17 @@ final class SystemUiRuntime {
     private void applySettings(BarSettings next, boolean connected) {
         BarSettings before = connected ? null : settings;
         settings = next;
-        refresh();
-        if (corners != null) corners.settingsChanged(before, next);
-        if (waves != null) waves.settingsChanged(next);
+        // Each part on its own: a problem in the status bar must not reach the notification and
+        // music card options, which have their own settings and ignore the status bar switch.
+        resolve("status bar settings", this::refresh);
+        // Posted: the settings can arrive while Compose is building the bar.
+        if (stockBattery != null) main.post(stockBattery::settingsChanged);
+        resolve("notification corner settings", () -> {
+            if (corners != null) corners.settingsChanged(before, next);
+        });
+        resolve("music wave settings", () -> {
+            if (waves != null) waves.settingsChanged(next);
+        });
     }
 
     private final BroadcastReceiver unlock = new BroadcastReceiver() {

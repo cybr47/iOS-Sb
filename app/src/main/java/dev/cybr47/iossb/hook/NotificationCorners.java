@@ -54,8 +54,15 @@ final class NotificationCorners {
     private static final String BACKGROUND = ROW + "NotificationBackgroundView";
     private static final String MEDIA_CORNERS = SamsungSymbols.SYS + "media.QSMediaCornerRoundedView";
     private static final String BLUR = "com.android.internal.graphics.drawable.BackgroundBlurDrawable";
-    /** Background radius under the clip; any value up to 1 keeps the circle outside the squircle. */
+    /** Background radius under the clip; any value below 1 keeps the circle outside the clip. */
     private static final float UNDER_CLIP = 0.85f;
+    /**
+     * A blur region can only have circular corners. With a radius 2% larger than the card's, the
+     * circle stays within 1.2% of the radius of the continuous outline on both sides, which is
+     * under a pixel for One UI's cards, so the blur neither shows outside the tint nor leaves a
+     * clear crescent inside it.
+     */
+    private static final float BLUR_FIT = 1.02f;
     /** Layers at least this share of the music card's size are treated as the card's own shape. */
     private static final float FULL_SIZE = 0.8f;
 
@@ -126,7 +133,7 @@ final class NotificationCorners {
                         (Float) chain.getArg(5) * factor, path});
             } else {
                 ContinuousCorners.set(path, left, top, right, bottom, (Float) chain.getArg(4) * factor,
-                        (Float) chain.getArg(5) * factor, ContinuousCorners.IOS_SMOOTHING);
+                        (Float) chain.getArg(5) * factor);
             }
             if (row == maskRow) {
                 // drawChild of the music row: keep the rounded shape for the anti-aliased mask and
@@ -430,11 +437,8 @@ final class NotificationCorners {
             if (card != null) card.blur = null;
             return;
         }
-        // Continuous corners too: the blur region can only be a circular rounded rectangle, and
-        // the one with the same radius stays within about 1% of that radius of the 60%-smoothed
-        // outline on both sides (under a pixel), so the blur, its tint and the pressed layer
-        // line up. A rounder blur kept inside the outline left unblurred crescents at the corners.
-        float top = card.top, bottom = card.bottom;
+        float fit = card.continuous ? BLUR_FIT : 1f;
+        float top = card.top * fit, bottom = card.bottom * fit;
         float actualTop = blurFields[0].getFloat(blur), actualBottom = blurFields[4].getFloat(blur);
         if (card.blur == blur && actualTop == top && actualBottom == bottom) return;
         // Anything other than what was last applied to this blur came from One UI: keep it to restore.
@@ -535,8 +539,7 @@ final class NotificationCorners {
             this.continuous = continuous;
             valid = true;
             if (continuous) {
-                ContinuousCorners.set(path, left, top, right, bottom, topRadius, bottomRadius,
-                        ContinuousCorners.IOS_SMOOTHING);
+                ContinuousCorners.set(path, left, top, right, bottom, topRadius, bottomRadius);
             } else {
                 path.reset();
                 float t = Math.max(0, topRadius), b = Math.max(0, bottomRadius);

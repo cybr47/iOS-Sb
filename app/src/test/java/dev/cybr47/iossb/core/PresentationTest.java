@@ -99,8 +99,12 @@ public class PresentationTest {
     public void batteryColourPrecedence() {
         assertEquals(BarState.Fill.LOW, new BarState.Battery(20, false, false).fill());
         assertEquals(BarState.Fill.NORMAL, new BarState.Battery(21, false, false).fill());
-        assertEquals(BarState.Fill.CHARGING, new BarState.Battery(5, true, true).fill());
+        // iOS 16's order: Low Power Mode, low level, charging.
+        assertEquals(BarState.Fill.CHARGING, new BarState.Battery(21, true, false).fill());
+        assertEquals(BarState.Fill.LOW, new BarState.Battery(20, true, false).fill());
+        assertEquals(BarState.Fill.POWER_SAVE, new BarState.Battery(5, true, true).fill());
         assertEquals(BarState.Fill.POWER_SAVE, new BarState.Battery(5, false, true).fill());
+        assertEquals(BarState.Fill.POWER_SAVE, new BarState.Battery(80, false, true).fill());
         assertEquals(100, new BarState.Battery(140, false, false).level());
         assertEquals(0, new BarState.Battery(-4, false, false).level());
     }
@@ -114,7 +118,7 @@ public class PresentationTest {
                 .withScale(BarSettings.StatusIcon.PERCENT, 900);
         assertEquals(value, BarSettings.decode(value.encode()));
         assertEquals(80, value.offsetTenths(BarSettings.StatusIcon.WIFI));
-        assertEquals(16f, value.maxOffset(), 0f);
+        assertTrue(value.overflows());
         // Defaults are the spacing the cluster has always drawn.
         assertEquals(40, BarSettings.DEFAULT.gapTenths(BarSettings.StatusIcon.SIGNAL));
         assertEquals(30, BarSettings.DEFAULT.gapTenths(BarSettings.StatusIcon.NETWORK));
@@ -122,7 +126,7 @@ public class PresentationTest {
         assertEquals(60, BarSettings.DEFAULT.gapTenths(BarSettings.StatusIcon.PERCENT));
         assertEquals(30, BarSettings.DEFAULT.gapTenths(BarSettings.StatusIcon.BATTERY));
         assertEquals(0, BarSettings.DEFAULT.gapTenths(BarSettings.StatusIcon.AIRPLANE));
-        assertEquals(0f, BarSettings.DEFAULT.maxOffset(), 0f);
+        assertFalse(BarSettings.DEFAULT.overflows());
         // Clamped to 16 dp either way and to 0 to 16 dp of gap.
         assertEquals(160, BarSettings.DEFAULT.withOffset(BarSettings.StatusIcon.SIGNAL, 400).offsetTenths(BarSettings.StatusIcon.SIGNAL));
         assertEquals(-160, BarSettings.DEFAULT.withOffset(BarSettings.StatusIcon.SIGNAL, -400).offsetTenths(BarSettings.StatusIcon.SIGNAL));
@@ -203,7 +207,7 @@ public class PresentationTest {
         assertEquals(0.3f, decoded.offset(BarSettings.StatusIcon.WIFI), 1e-6f);
         assertEquals(2.7f, decoded.gap(BarSettings.StatusIcon.BATTERY), 1e-6f);
         assertEquals(1.037f, decoded.factor(BarSettings.StatusIcon.SIGNAL), 1e-6f);
-        assertEquals(0.3f, decoded.maxOffset(), 1e-6f);
+        assertTrue(decoded.overflows());
         // Version 7 stored whole dp and percent.
         String v7 = String.join("\n", "7", "1", "EVERYWHERE", "1", "6", "100", "1", "6",
                 "80", "100", "100", "100", "100", "100",
@@ -226,7 +230,7 @@ public class PresentationTest {
         assertEquals(value, decoded);
         assertEquals(1.125f, decoded.factor(BarSettings.StatusIcon.CLOCK), 1e-6f);
         assertEquals(-1.5f, decoded.offset(BarSettings.StatusIcon.CLOCK), 1e-6f);
-        assertEquals(1.5f, decoded.maxOffset(), 1e-6f);
+        assertTrue(decoded.overflows());
         // Settings saved before the clock existed (six icons) give it stock size and height.
         String sixIcons = String.join("\n", "8", "1", "EVERYWHERE", "1", "6", "100", "1", "6",
                 "1000", "1000", "1000", "1000", "1000", "1000",

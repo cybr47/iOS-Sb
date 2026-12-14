@@ -21,7 +21,9 @@ import java.util.Map;
  * mechanism One UI uses for privacy icons), so every other system icon stays where One UI
  * puts it;</li>
  * <li>inserts one {@link IosCluster} right after that container, before the battery;</li>
- * <li>sets Samsung's Compose battery GONE so the iOS battery replaces it without leaving a gap.</li>
+ * <li>sets Samsung's Compose battery GONE so the iOS battery replaces it without leaving a gap;</li>
+ * <li>shows iOS drawings in place of a fixed list of One UI's own icons, and applies the size and
+ * position chosen for them and for the icons that keep Samsung's artwork, see {@link SystemIcons}.</li>
  * </ul>
  * Everything is undone when the module is switched off or the view is detached.
  */
@@ -35,6 +37,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
     final IosCluster cluster;
     private final Method addIgnored, removeIgnored;
     private final String[] slots;
+    private final SystemIcons systemIcons;
     private final Map<View, Integer> hiddenBatteries = new IdentityHashMap<>();
     private final ArrayList<Faded> faded = new ArrayList<>();
     private final Map<ViewGroup, boolean[]> unclipped = new IdentityHashMap<>();
@@ -52,12 +55,14 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
         removeIgnored = runtime.symbols.method(SamsungSymbols.STATUS_ICONS, "removeIgnoredSlot", String.class);
         slots = new String[] {slot(root, "status_bar_wifi", "wifi"), slot(root, "status_bar_mobile", "mobile"),
                 slot(root, "status_bar_airplane", "airplane")};
+        systemIcons = SystemIcons.create(runtime, statusIcons, panel);
         cluster = new IosCluster(root.getContext(), panel);
         cluster.setId(View.generateViewId());
         cluster.setVisibility(View.GONE);
     }
 
-    private static String slot(View view, String name, String fallback) {
+    /** The framework's name for an icon slot, or the name Android has always used. */
+    static String slot(View view, String name, String fallback) {
         int id = view.getResources().getIdentifier(name, "string", "android");
         return id == 0 ? fallback : view.getResources().getString(id);
     }
@@ -94,7 +99,8 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
                 cluster.setContent(runtime.settings(), runtime.state());
                 cluster.setTypeface(runtime.typeface());
                 applyLeading();
-                unclip(runtime.settings().maxOffset() > 0);
+                if (systemIcons != null) systemIcons.settingsChanged();
+                unclip(runtime.settings().overflows());
                 onUpdate();
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
@@ -118,6 +124,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
             for (String slot : slots) removeIgnored.invoke(statusIcons, slot);
             statusIcons.requestLayout();
         } finally {
+            if (systemIcons != null) systemIcons.restore();
             unclip(false);
             cluster.setVisibility(View.GONE);
             for (Faded item : faded) item.restore();
@@ -161,13 +168,13 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
     }
 
     /**
-     * While an icon is moved up or down it can leave the strip, so the strip and the containers
-     * up to the bar's root stop clipping their children. Stock clipping comes back once every
-     * offset is 0 again, or when the module is switched off.
+     * An icon that is moved or enlarged can leave its view and the strip, so the strip and the
+     * containers up to the bar's root stop clipping their children. Stock clipping comes back
+     * once every icon fits again, or when the module is switched off.
      */
     private void unclip(boolean wanted) {
         if (wanted && unclipped.isEmpty()) {
-            unclipFrom(host);
+            unclipFrom(statusIcons);
             ViewGroup extra = clipStart();
             if (extra != null) unclipFrom(extra);
             root.invalidate();
@@ -210,6 +217,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
         try {
             boolean changed = hideBatteries();
             changed |= onFrame();
+            if (systemIcons != null) systemIcons.apply();
             // Skip a frame that would still show Samsung's battery; the next pass lays it out.
             return !changed;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {

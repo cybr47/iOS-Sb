@@ -7,7 +7,7 @@ import io.github.libxposed.api.XposedModule;
 
 public final class StatusBarModule extends XposedModule {
     static final String TARGET = "com.android.systemui";
-    private static final String TAG = "ClassicStatusBar";
+    private static final String TAG = "iBar";
     private String process;
     private boolean initialized;
 
@@ -26,7 +26,7 @@ public final class StatusBarModule extends XposedModule {
             return;
         }
         if (getApiVersion() < API_102 || (getFrameworkProperties() & PROP_CAP_REMOTE) == 0) {
-            log(Log.WARN, TAG, "Classic Status Bar requires modern API 102 with Remote Preferences");
+            log(Log.WARN, TAG, "iBar requires modern API 102 with Remote Preferences");
             return;
         }
         new SystemUiRuntime(this, param.getClassLoader()).install();

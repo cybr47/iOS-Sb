@@ -10,8 +10,8 @@ import android.view.View;
 
 /**
  * The right-hand iOS group: mobile signal (and 4G / 5G), Wi-Fi, battery percentage and the
- * horizontal battery. One class serves the home bar, the Quick Settings header and the
- * settings previews, so all three render identically.
+ * horizontal battery. One class serves the home bar and the Quick Settings header, so both
+ * render identically.
  *
  * <p>In the home bar the mobile signal follows smart connectivity (hidden while Wi-Fi is
  * connected). In the panel it is always shown alongside Wi-Fi.
@@ -32,14 +32,18 @@ public final class IosCluster extends View {
     private int tint = Color.WHITE;
     private boolean airplane, cellular, wifi;
     private String network = "", percent = "";
-    private float baseIcon, baseWifi, baseText;
+    /** The network type as a shape, or null when it has to be drawn as text. */
+    private NetworkLabel networkShape;
+    /** Px per point at 100%, for the icons and (following the font size setting) the network type. */
+    private float baseIcon, baseNetwork, baseText;
     private int leading;
     /**
      * Part of the first icon's shift below one pixel: the start margin holds whole pixels, so
      * this is drawn as an offset inside the cluster (0 to 1 px) to keep 0.1 dp steps exact.
      */
     private float leadingFraction;
-    private float signalH, airplaneH, wifiH, batteryH, percentSize, networkSize, contentWidth;
+    private float signalScale, airplaneScale, wifiScale, batteryScale, networkScale;
+    private float percentSize, networkSize, contentWidth;
 
     public IosCluster(Context context, boolean panel) {
         super(context);
@@ -47,6 +51,10 @@ public final class IosCluster extends View {
         setLayoutDirection(LAYOUT_DIRECTION_LTR);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         text.setFontFeatureSettings("tnum");
+        // On the GPU a path's edges have three shades at most and look stepped beside One UI's
+        // icons, which the CPU draws. This layer is drawn by the CPU too, and only again when the
+        // content, size or tint changes; moving or fading the bar reuses it.
+        setLayerType(LAYER_TYPE_SOFTWARE, null);
         dimensions();
     }
 
@@ -81,21 +89,21 @@ public final class IosCluster extends View {
     }
 
     private void dimensions() {
-        baseIcon = dp(11.6f);
-        baseWifi = dp(10.6f);
-        baseText = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12.5f,
-                getResources().getDisplayMetrics());
+        baseIcon = dp(IosSpec.DP_PER_POINT);
+        baseNetwork = sp(IosSpec.DP_PER_POINT);
+        baseText = sp(12.5f);
         sizes();
     }
 
     /** Applies the per-icon sizes from "Resize status icons". */
     private void sizes() {
-        signalH = baseIcon * settings.factor(BarSettings.StatusIcon.SIGNAL);
-        airplaneH = baseIcon * settings.factor(BarSettings.StatusIcon.AIRPLANE);
-        wifiH = baseWifi * settings.factor(BarSettings.StatusIcon.WIFI);
-        batteryH = baseIcon * settings.factor(BarSettings.StatusIcon.BATTERY);
+        signalScale = baseIcon * settings.factor(BarSettings.StatusIcon.SIGNAL);
+        airplaneScale = baseIcon * settings.factor(BarSettings.StatusIcon.AIRPLANE);
+        wifiScale = baseIcon * settings.factor(BarSettings.StatusIcon.WIFI);
+        batteryScale = baseIcon * settings.factor(BarSettings.StatusIcon.BATTERY);
         percentSize = baseText * settings.factor(BarSettings.StatusIcon.PERCENT);
         networkSize = baseText * settings.factor(BarSettings.StatusIcon.NETWORK);
+        networkScale = baseNetwork * settings.factor(BarSettings.StatusIcon.NETWORK);
     }
 
     private void update() {
@@ -105,6 +113,7 @@ public final class IosCluster extends View {
         cellular = radio.showsCellular(panel);
         wifi = radio.wifi();
         network = radio.mobileText(panel, settings.networkType());
+        networkShape = NetworkLabel.of(network);
         sizes();
         percent = settings.batteryPercent().shows(panel) ? state.battery().level() + "%" : "";
 
@@ -166,30 +175,36 @@ public final class IosCluster extends View {
         BarSettings.StatusIcon first = null;
         if (airplane) {
             first = BarSettings.StatusIcon.AIRPLANE;
-            if (canvas != null) glyphs.airplane(canvas, x, y(BarSettings.StatusIcon.AIRPLANE), airplaneH, tint);
-            x += IosGlyphs.airplaneWidth(airplaneH);
+            if (canvas != null) glyphs.airplane(canvas, x, y(BarSettings.StatusIcon.AIRPLANE), airplaneScale, tint);
+            x += IosGlyphs.airplaneWidth(airplaneScale);
         }
         if (cellular) {
             if (first != null) x += gap(BarSettings.StatusIcon.SIGNAL);
             else first = BarSettings.StatusIcon.SIGNAL;
             if (canvas != null) {
-                glyphs.signal(canvas, x, y(BarSettings.StatusIcon.SIGNAL), signalH, tint, radio.displayedCellBars());
+                glyphs.signal(canvas, x, y(BarSettings.StatusIcon.SIGNAL), signalScale, tint, radio.displayedCellBars());
             }
-            x += IosGlyphs.signalWidth(signalH);
+            x += IosGlyphs.signalWidth(signalScale);
         }
         if (!network.isEmpty()) {
             if (first != null) x += gap(BarSettings.StatusIcon.NETWORK);
             else first = BarSettings.StatusIcon.NETWORK;
-            x = label(canvas, network, x, y(BarSettings.StatusIcon.NETWORK), networkSize, semibold);
+            float centerY = y(BarSettings.StatusIcon.NETWORK);
+            if (networkShape == null) {
+                x = label(canvas, network, x, centerY, networkSize, semibold);
+            } else {
+                if (canvas != null) glyphs.network(canvas, networkShape, x, centerY, networkScale, tint);
+                x += networkShape.width() * networkScale;
+            }
         }
         if (wifi) {
             if (first != null) x += gap(BarSettings.StatusIcon.WIFI);
             else first = BarSettings.StatusIcon.WIFI;
             if (canvas != null) {
-                glyphs.wifi(canvas, x, y(BarSettings.StatusIcon.WIFI), wifiH, tint, radio.wifiBars(),
+                glyphs.wifi(canvas, x, y(BarSettings.StatusIcon.WIFI), wifiScale, tint, radio.wifiBars(),
                         radio.wifiWarning());
             }
-            x += IosGlyphs.wifiWidth(wifiH) + (radio.wifiWarning() ? IosGlyphs.wifiWarningWidth(wifiH) : 0);
+            x += IosGlyphs.wifiWidth(wifiScale) + (radio.wifiWarning() ? IosGlyphs.wifiWarningWidth(wifiScale) : 0);
         }
         if (!percent.isEmpty()) {
             if (first != null) x += gap(BarSettings.StatusIcon.PERCENT);
@@ -203,8 +218,8 @@ public final class IosCluster extends View {
         } else {
             first = BarSettings.StatusIcon.BATTERY;
         }
-        if (canvas != null) glyphs.battery(canvas, x, y(BarSettings.StatusIcon.BATTERY), batteryH, tint, state.battery());
-        x += IosGlyphs.batteryWidth(batteryH);
+        if (canvas != null) glyphs.battery(canvas, x, y(BarSettings.StatusIcon.BATTERY), batteryScale, tint, state.battery());
+        x += IosGlyphs.batteryWidth(batteryScale);
         float shift = change(first);
         leading = (int) Math.floor(shift);
         leadingFraction = shift - leading;
@@ -244,14 +259,13 @@ public final class IosCluster extends View {
         return x + text.measureText(value);
     }
 
-    private float measure(String value, float size, Typeface font) {
-        style(size, font);
-        return text.measureText(value);
-    }
-
     private void style(float size, Typeface font) {
         text.setTextSize(size);
         text.setTypeface(font);
+    }
+
+    private float sp(float value) {
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, getResources().getDisplayMetrics());
     }
 
     private float dp(float value) {

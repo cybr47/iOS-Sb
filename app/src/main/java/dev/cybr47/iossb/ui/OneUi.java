@@ -47,6 +47,8 @@ final class OneUi {
     final int page;
     /** List card colour (sesl_background_color). */
     final int card;
+    /** Fill of a group set into a card, such as the controls of a picked icon. */
+    final int inset;
     /** Popup menu colour (basic_token_sys_surface_bright). */
     final int popup;
     final int text, secondary, accent, divider, trackOff, thumb, toneOnTone, ripple;
@@ -56,6 +58,7 @@ final class OneUi {
         this.dark = dark;
         page = dark ? 0xff010102 : 0xfff3f3f5;
         card = dark ? 0xff17171a : 0xfffcfcff;
+        inset = dark ? 0xff252528 : 0xfff3f3f5;
         popup = dark ? 0xff252528 : 0xfffcfcff;
         text = dark ? 0xfffcfcff : 0xff010102;
         secondary = dark ? 0xffa3a3a7 : 0xff848487;
@@ -188,7 +191,7 @@ final class OneUi {
         return row;
     }
 
-    /** Non-interactive block with optional heading, for previews and value read-outs. */
+    /** Non-interactive block with optional heading, for value read-outs and sliders. */
     LinearLayout block(String heading) {
         LinearLayout row = rowLayout();
         if (heading != null) row.addView(title(heading));
