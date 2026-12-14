@@ -115,7 +115,7 @@ final class SystemUiRuntime {
                 boolean isCharging = charging.getBoolean(receiver) && plugged.getBoolean(receiver);
                 boolean saving = saver.getBoolean(receiver);
                 onMain(() -> {
-                    if (signals != null && enabled()) signals.nativeBattery(percent, isCharging, saving);
+                    if (signals != null && replacesBattery()) signals.nativeBattery(percent, isCharging, saving);
                 });
             };
             after(symbols.method(SamsungSymbols.BATTERY, "onReceive", Context.class, Intent.class), callback);
@@ -148,14 +148,15 @@ final class SystemUiRuntime {
      * With the iOS battery in place that animation has nothing to draw on, so all that was left
      * was the bar disappearing for a second or two. The visibility combiner gets the flag as its
      * fifth argument ({@code isHomeStatusBarAllowed, secureCamera, systemEvent, animationState,
-     * hideForChargingVI}); while the iOS bar is on it is passed as false. This runs only when
+     * hideForChargingVI}); while the module draws the battery (the iOS bar or One UI 6's battery)
+     * it is passed as false. This runs only when
      * one of those inputs changes, not per frame.
      */
     private void installChargingAnimation() throws ReflectiveOperationException {
         Method combine = symbols.method(HOME_VISIBLE, "invoke", Object.class, Object.class, Object.class,
                 Object.class, Object.class, Object.class);
         intercept(combine, chain -> {
-            if (!enabled() || !Boolean.TRUE.equals(chain.getArg(4))) return chain.proceed();
+            if (!replacesBattery() || !Boolean.TRUE.equals(chain.getArg(4))) return chain.proceed();
             return chain.proceed(new Object[] {chain.getArg(0), chain.getArg(1), chain.getArg(2),
                     chain.getArg(3), Boolean.FALSE, chain.getArg(5)});
         });
@@ -255,7 +256,7 @@ final class SystemUiRuntime {
 
     private void refresh() {
         if (signals == null) return;
-        if (enabled() && !bindings.isEmpty()) signals.start();
+        if (replacesBattery() && !bindings.isEmpty()) signals.start();
         else signals.stop();
         updateWifiSubscription();
         current = signals.snapshot();
@@ -340,6 +341,16 @@ final class SystemUiRuntime {
 
     boolean enabled() {
         return preferences != null && settings.enabled();
+    }
+
+    /** With the iOS bar off: One UI 6's standing battery replaces Samsung's. */
+    boolean samsungBattery() {
+        return preferences != null && !settings.enabled() && settings.samsungBattery();
+    }
+
+    /** The module draws the battery itself, so it needs the battery state. */
+    boolean replacesBattery() {
+        return enabled() || samsungBattery();
     }
 
     void problem(String message, Throwable cause) {

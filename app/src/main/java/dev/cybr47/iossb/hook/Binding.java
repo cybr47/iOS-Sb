@@ -7,6 +7,7 @@ import android.widget.LinearLayout;
 
 import dev.cybr47.iossb.core.BarSettings;
 import dev.cybr47.iossb.core.IosCluster;
+import dev.cybr47.iossb.core.SamsungBatteryView;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -26,6 +27,10 @@ import java.util.Map;
  * position chosen for them and for the icons that keep Samsung's artwork, see {@link SystemIcons}.</li>
  * </ul>
  * Everything is undone when the module is switched off or the view is detached.
+ *
+ * <p>With the iOS status bar off and "Enable old Samsung battery icon" on, only the battery is
+ * replaced: Samsung's Compose battery is set GONE the same way, and a {@link SamsungBatteryView}
+ * (One UI 6's standing battery) is shown in its place. Every other icon stays One UI's.
  */
 abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAttachStateChangeListener {
     static final String COMPOSE_VIEW = "androidx.compose.ui.platform.ComposeView";
@@ -35,6 +40,8 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
     final LinearLayout host;
     final ViewGroup statusIcons;
     final IosCluster cluster;
+    /** One UI 6's standing battery, shown instead of Samsung's while the iOS bar is off. */
+    final SamsungBatteryView samsung;
     private final Method addIgnored, removeIgnored;
     private final String[] slots;
     private final SystemIcons systemIcons;
@@ -44,7 +51,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
     /** Whether this is the panel header, which has its own icon sizes, offsets and gaps. */
     private final boolean panel;
     private ViewTreeObserver observer;
-    private boolean active, failed;
+    private boolean active, samsungActive, failed;
 
     Binding(SystemUiRuntime runtime, ViewGroup root, LinearLayout host, ViewGroup statusIcons, boolean panel)
             throws ReflectiveOperationException {
@@ -62,6 +69,9 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
         cluster = new IosCluster(root.getContext(), panel);
         cluster.setId(View.generateViewId());
         cluster.setVisibility(View.GONE);
+        samsung = new SamsungBatteryView(root.getContext());
+        samsung.setId(View.generateViewId());
+        samsung.setVisibility(View.GONE);
     }
 
     /** The framework's name for an icon slot, or the name Android has always used. */
@@ -86,6 +96,10 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
         params.topMargin = -room;
         params.bottomMargin = -room;
         host.addView(cluster, host.indexOfChild(statusIcons) + 1, params);
+        LinearLayout.LayoutParams batteryParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        batteryParams.gravity = android.view.Gravity.CENTER_VERTICAL;
+        host.addView(samsung, host.indexOfChild(cluster) + 1, batteryParams);
         root.addOnAttachStateChangeListener(this);
         observer = root.getViewTreeObserver();
         observer.addOnPreDrawListener(this);
@@ -96,8 +110,16 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
         if (failed) return;
         try {
             boolean wanted = runtime.enabled() && runtime.state() != null;
+            boolean samsungWanted = !wanted && runtime.samsungBattery() && runtime.state() != null;
+            if (!samsungWanted && samsungActive) deactivateSamsung();
             if (wanted && !active) activate();
             else if (!wanted && active) deactivate();
+            if (samsungWanted && !samsungActive) activateSamsung();
+            if (samsungActive) {
+                samsung.setContent(runtime.settings(), runtime.state().battery());
+                samsung.setTypeface(runtime.typeface());
+                refreshTint();
+            }
             if (active) {
                 cluster.setContent(runtime.settings(), runtime.state());
                 cluster.setTypeface(runtime.typeface());
@@ -121,6 +143,39 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
         onActivate();
     }
 
+    private void activateSamsung() {
+        samsungActive = true;
+        samsung.setVisibility(View.VISIBLE);
+        hideBatteries();
+    }
+
+    private void deactivateSamsung() {
+        samsungActive = false;
+        samsung.setVisibility(View.GONE);
+        showBatteries();
+    }
+
+    /** Puts back Samsung's batteries hidden by either mode, unless One UI changed them since. */
+    private void showBatteries() {
+        hiddenBatteries.forEach((view, visibility) -> {
+            if (view.getVisibility() == View.GONE) view.setVisibility(visibility);
+        });
+        hiddenBatteries.clear();
+    }
+
+    /** Applies the current icon colour to the module's views. */
+    void refreshTint() throws ReflectiveOperationException {}
+
+    /** The view whose position decides the home bar's tint. */
+    final View tinted() {
+        return samsungActive ? samsung : cluster;
+    }
+
+    final void setTint(int tint) {
+        cluster.setTint(tint);
+        samsung.setTint(tint);
+    }
+
     private void deactivate() throws ReflectiveOperationException {
         active = false;
         try {
@@ -131,10 +186,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
             unclip(false);
             cluster.setVisibility(View.GONE);
             for (Faded item : faded) item.restore();
-            hiddenBatteries.forEach((view, visibility) -> {
-                if (view.getVisibility() == View.GONE) view.setVisibility(visibility);
-            });
-            hiddenBatteries.clear();
+            showBatteries();
             onDeactivate();
         }
     }
@@ -147,7 +199,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
         boolean changed = false;
         for (int i = 0; i < host.getChildCount(); i++) {
             View child = host.getChildAt(i);
-            if (child == cluster || child == statusIcons || !isBattery(child)) continue;
+            if (child == cluster || child == samsung || child == statusIcons || !isBattery(child)) continue;
             if (child.getVisibility() != View.GONE) {
                 hiddenBatteries.putIfAbsent(child, child.getVisibility());
                 child.setVisibility(View.GONE);
@@ -216,7 +268,12 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
 
     @Override
     public final boolean onPreDraw() {
-        if (!active || failed) return true;
+        if (failed) return true;
+        if (samsungActive && !active) {
+            // Skip a frame that would still show Samsung's battery; the next pass lays it out.
+            return !hideBatteries();
+        }
+        if (!active) return true;
         try {
             boolean changed = hideBatteries();
             changed |= onFrame();
@@ -233,6 +290,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
         if (failed) return;
         failed = true;
         try {
+            if (samsungActive) deactivateSamsung();
             if (active) deactivate();
         } catch (ReflectiveOperationException | RuntimeException error2) {
             error.addSuppressed(error2);
@@ -243,11 +301,13 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
 
     void close() throws ReflectiveOperationException {
         try {
+            if (samsungActive) deactivateSamsung();
             if (active) deactivate();
         } finally {
             if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(this);
             root.removeOnAttachStateChangeListener(this);
             if (cluster.getParent() == host) host.removeView(cluster);
+            if (samsung.getParent() == host) host.removeView(samsung);
         }
     }
 

@@ -120,6 +120,24 @@ Rules:
 
 Not changed: One UI's charging animation on plugging in (`ChargingVIKt`) is a separate drawing and keeps Samsung's shape for the second or two it plays.
 
+## One UI 6 battery with the iOS status bar off (0.7.0)
+
+Source: One UI 6 SystemUI (Galaxy A14), `com.android.systemui.battery.LegacySamsungBatteryMeterDrawable.draw`, its vector drawables `stat_sys_battery_over_95` (cap), `stat_sys_battery_under_15` (base) and `stat_sys_battery_charging` (bolt), all in an 8 x 14 viewport, and `status_bar_battery_icon_width` / `_height` (7.8 x 13 dp), `battery_level_margin_end` (2 dp), `battery_meter_text_size_ratio` (0.666), `batterymeter_color_levels` (15, 100).
+
+| Level / state | Drawn |
+| --- | --- |
+| Cap | Tint; alpha 89 below 96% |
+| Base | Level colour above 4%, otherwise tint at alpha 89 |
+| Body (between y 3.867 and 11.0) | Split at the level: tint at `0x59` above, level colour below. Empty up to 15%, full from 96%, otherwise `(level − 15) / 80` |
+| Level colour | Tint while charging; `?android:colorError` at 15% or less; otherwise tint |
+| Charging | Samsung's bolt, light (white ↔ `#141414` by the tint's darkness) above the split, dark below it (light at 4% or less) |
+| 4% or less, not charging | Bold "!" in the error colour, 0.666 × height |
+| Whole icon | Alpha 0.93 for light icons ↔ 0.70 for dark icons |
+
+`SamsungBatteryView` draws it. The body comes from the paths' known edges (floor and ceil of the cap's and the base's edges, drawn with `SRC` inside one layer as Samsung's paints are) instead of Samsung's per-frame bitmap scan, and the two-tone bolt is drawn twice with a clip instead of a gradient bitmap, so drawing allocates nothing. The battery's missing-battery "X" and overheat blink are not drawn: the module does not read battery presence or health.
+
+`Binding` has a second mode for it: with Remote Preferences connected, **Enable iOS status bar** off and **Enable old Samsung battery icon** on, the home bar and the Quick Settings header set Samsung's Compose battery GONE (the same code as the iOS mode, re-checked before each frame) and show `SamsungBatteryView` after `statusIcons`. Slots, system icons, the clock and the carrier group are not touched. Battery state is read and the charging-animation visibility hook applies in this mode as in the iOS mode. The lock screen is not bound, so it keeps One UI 9's battery with the seamless pill.
+
 ## Hooks
 
 0.5.0 to 0.6.1 add no hook; 0.6.2 adds one, for Samsung's battery. 0.6.0 connects to the settings before either bar is bound, and applies status bar, notification and music card settings separately, so the notification options work with the iOS status bar off or unavailable. Existing hooks run in LSPosed's protective mode, so an exception in the module does not reach SystemUI.
@@ -150,6 +168,7 @@ The visibility hook is the only status bar hook that changes a value One UI comp
 - Shade header: icons visible in both Quick Settings and the notification shade, carrier hidden, header tint, privacy chip.
 - Battery: 0–100%, charging, power saving, percentage modes.
 - iOS status bar off: battery shape on the home bar, lock screen and Quick Settings header, with and without the number, charging, at low and full level, light and dark, and the switch flipped while the battery is visible.
+- One UI 6 battery (iOS status bar off, option on): home bar and Quick Settings header, percentage hidden / left / right, red at 15% or less, "!" at 4% or less, cap filled from 96%, bolt colours while charging, light and dark bars, the switch flipped live, Samsung's battery back when it is turned off, and the option greyed out with the iOS bar on.
 - Recovery: master switch live, System UI restart, LSPosed disablement.
 - Coexistence: OneUIX Smart Connectivity off, LiveIsland, ShadeSwitch.
 

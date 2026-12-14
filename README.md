@@ -23,6 +23,7 @@ The module requires modern API 102 and framework Remote Preferences. The saved t
 | --- | --- |
 | Enable iOS status bar | Applies or removes the iOS icons live. |
 | Battery percentage | **Show only in Quick Settings**, **Show everywhere** or **Hide everywhere**. The battery icon is always shown. |
+| Enable old Samsung battery icon | Only with **Enable iOS status bar** off (greyed out otherwise): One UI 6's standing battery replaces One UI 9's pill in the status bar and the Quick Settings header. Its **Battery percentage** is hidden, left of the icon (default) or right of it. The lock screen keeps One UI 9's battery. |
 | Combine Wi-Fi and mobile signal | On (default): the status bar hides the mobile signal bars while Wi-Fi is connected. Off: both are shown. The Quick Settings header always shows both. |
 | Show 4G / 5G on mobile data | Shows the network type after the signal bars when Wi-Fi is off and mobile data is on. |
 | Resize status icons | Two tabs, **Status Bar** and **Panel Icons**, each with its own sizes. Pick an icon from the tab's grid, then set its size (50% to 150%), its height (up to 16 dp up or down) and the gap to its left, in steps of 0.1: drag the slider, tap − or +, or hold them. **Reset this icon** restores that icon only, **Reset all status bar icons** / **Reset all panel icons** restore every icon of that tab. |
@@ -58,7 +59,7 @@ The app follows One UI's look (Samsung's SESL components): an extended app bar w
 
 ## Recovery and compatibility
 
-Turn off **Enable iOS status bar** to restore Samsung's icons. One UI's own battery then gets a seamless pill shape, on the home bar, the lock screen and the Quick Settings header; its number, charging icon, size and colours stay Samsung's. Disable the module for the untouched battery. If the app or framework service is unavailable, disable **iBar** in LSPosed Manager and reboot. LSPosed activation, module updates and removal require a fresh System UI process.
+Turn off **Enable iOS status bar** to restore Samsung's icons. One UI's own battery then gets a seamless pill shape, on the home bar, the lock screen and the Quick Settings header; its number, charging icon, size and colours stay Samsung's. With **Enable old Samsung battery icon** on, the home bar and the Quick Settings header show One UI 6's standing battery instead; the lock screen keeps the pill. Disable the module for the untouched battery. If the app or framework service is unavailable, disable **iBar** in LSPosed Manager and reboot. LSPosed activation, module updates and removal require a fresh System UI process.
 
 How it works: the module asks Samsung's `StatusIconContainer` to ignore the `wifi`, `mobile` and `airplane` slots (the same mechanism One UI uses for privacy icons), adds one icon view before the battery, and sets Samsung's Compose battery to `GONE`. It also shows iOS drawings in One UI's own Bluetooth, alarm, VPN, wired headphones, portrait lock, screen mirroring, screen recording and TTY icons, keeping their place, size and behaviour. Hotspot, sound mode, Do Not Disturb, location, camera and microphone indicators, VoLTE, NFC and every icon not listed keep Samsung's artwork.
 

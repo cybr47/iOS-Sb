@@ -34,8 +34,8 @@ public final class SettingsActivity extends Activity {
 
     private SettingsConnection connection;
     private OneUi ui;
-    private OneUi.SwitchRow enabled, combineSignal, networkType, continuous;
-    private Spinner percent, musicWaves;
+    private OneUi.SwitchRow enabled, combineSignal, networkType, continuous, samsungBattery;
+    private Spinner percent, musicWaves, samsungPercent;
     private SeekBar iconScale, iconOffset, iconGap, clockGap, roundness, mediaRoundness;
     private TextView iconLabel, offsetLabel, iconGapLabel, gapLabel, roundnessLabel, mediaLabel;
     private Page statusPage, notificationPage;
@@ -196,6 +196,17 @@ public final class SettingsActivity extends Activity {
         networkType = toggle(network, "Show 4G / 5G on mobile data",
                 "Shown after the signal bars while Wi-Fi is off.",
                 checked -> save(connection.settings().withNetworkType(checked)));
+
+        LinearLayout samsung = page.section("Samsung battery");
+        samsungBattery = toggle(samsung, "Enable old Samsung battery icon",
+                "One UI 6's standing battery in One UI 9's own status bar and Quick Settings. "
+                        + "Turn off Enable iOS status bar to use it.",
+                checked -> save(connection.settings().withSamsungBattery(checked)));
+        BarSettings.SamsungPercent[] placements = BarSettings.SamsungPercent.values();
+        String[] placementLabels = new String[placements.length];
+        for (int i = 0; i < placements.length; i++) placementLabels[i] = placements[i].label;
+        samsungPercent = dropdown(samsung, "Battery percentage", placementLabels,
+                position -> save(connection.settings().withSamsungPercent(placements[position])));
 
         LinearLayout resize = page.section("Resize status icons");
         iconTabs = new SegmentedTabs(ui, new String[] {"Status Bar", "Panel Icons"}, this::pickSurface);
@@ -539,6 +550,11 @@ public final class SettingsActivity extends Activity {
         enabled.setChecked(current.enabled());
         percent.setSelection(current.batteryPercent().ordinal());
         combineSignal.setChecked(current.combineSignal());
+        samsungBattery.setChecked(current.samsungBattery());
+        samsungPercent.setSelection(current.samsungPercent().ordinal());
+        // Only with One UI's own status bar: greyed out while the iOS bar is on.
+        available(samsungBattery, !current.enabled());
+        available(samsungPercent, !current.enabled() && current.samsungBattery());
         networkType.setChecked(current.networkType());
         showIconScale();
         roundness.setProgress(current.notificationRoundness());
@@ -636,6 +652,12 @@ public final class SettingsActivity extends Activity {
             return false;
         });
         return button;
+    }
+
+    /** Greys a row out and ignores taps on it while it does not apply. */
+    private static void available(View row, boolean value) {
+        row.setEnabled(value);
+        row.setAlpha(value ? 1f : .38f);
     }
 
     private OneUi.SwitchRow toggle(LinearLayout card, String label, String summary, Consumer<Boolean> selected) {

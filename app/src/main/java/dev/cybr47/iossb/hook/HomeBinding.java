@@ -85,11 +85,13 @@ final class HomeBinding extends Binding {
         addDark.invoke(dispatcher, receiver);
         registered = true;
         cluster.addOnLayoutChangeListener(moved);
+        samsung.addOnLayoutChangeListener(moved);
     }
 
     @Override
     void close() throws ReflectiveOperationException {
         cluster.removeOnLayoutChangeListener(moved);
+        samsung.removeOnLayoutChangeListener(moved);
         try {
             if (registered) removeDark.invoke(dispatcher, receiver);
             registered = false;
@@ -107,12 +109,17 @@ final class HomeBinding extends Binding {
 
     private void applyTint() {
         try {
-            boolean inside = areas.isEmpty() || Boolean.TRUE.equals(inAreas.invoke(null, areas, cluster));
-            cluster.setTint(inside ? darkTint : defaultTint);
+            boolean inside = areas.isEmpty() || Boolean.TRUE.equals(inAreas.invoke(null, areas, tinted()));
+            setTint(inside ? darkTint : defaultTint);
         } catch (ReflectiveOperationException | RuntimeException error) {
             runtime.problem("Unable to apply the status bar tint", error);
-            cluster.setTint(darkTint);
+            setTint(darkTint);
         }
+    }
+
+    @Override
+    void refreshTint() {
+        applyTint();
     }
 
     @Override
