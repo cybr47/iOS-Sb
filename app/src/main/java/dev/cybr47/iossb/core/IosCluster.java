@@ -97,13 +97,13 @@ public final class IosCluster extends View {
 
     /** Applies the per-icon sizes from "Resize status icons". */
     private void sizes() {
-        signalScale = baseIcon * settings.factor(BarSettings.StatusIcon.SIGNAL);
-        airplaneScale = baseIcon * settings.factor(BarSettings.StatusIcon.AIRPLANE);
-        wifiScale = baseIcon * settings.factor(BarSettings.StatusIcon.WIFI);
-        batteryScale = baseIcon * settings.factor(BarSettings.StatusIcon.BATTERY);
-        percentSize = baseText * settings.factor(BarSettings.StatusIcon.PERCENT);
-        networkSize = baseText * settings.factor(BarSettings.StatusIcon.NETWORK);
-        networkScale = baseNetwork * settings.factor(BarSettings.StatusIcon.NETWORK);
+        signalScale = baseIcon * settings.factor(BarSettings.StatusIcon.SIGNAL, panel);
+        airplaneScale = baseIcon * settings.factor(BarSettings.StatusIcon.AIRPLANE, panel);
+        wifiScale = baseIcon * settings.factor(BarSettings.StatusIcon.WIFI, panel);
+        batteryScale = baseIcon * settings.factor(BarSettings.StatusIcon.BATTERY, panel);
+        percentSize = baseText * settings.factor(BarSettings.StatusIcon.PERCENT, panel);
+        networkSize = baseText * settings.factor(BarSettings.StatusIcon.NETWORK, panel);
+        networkScale = baseNetwork * settings.factor(BarSettings.StatusIcon.NETWORK, panel);
     }
 
     private void update() {
@@ -238,16 +238,16 @@ public final class IosCluster extends View {
 
     /** How far an icon's gap is from its default, in px. */
     private float change(BarSettings.StatusIcon icon) {
-        return dp(settings.gap(icon) - icon.defaultGap);
+        return dp(settings.gap(icon, panel) - icon.defaultGap);
     }
 
     private float gap(BarSettings.StatusIcon icon) {
-        return dp(settings.gap(icon));
+        return dp(settings.gap(icon, panel));
     }
 
     /** Vertical centre of an icon: the view's centre, moved up by a positive offset. */
     private float y(BarSettings.StatusIcon icon) {
-        return getHeight() / 2f - dp(settings.offset(icon));
+        return getHeight() / 2f - dp(settings.offset(icon, panel));
     }
 
     private float label(Canvas canvas, String value, float x, float centerY, float size, Typeface font) {

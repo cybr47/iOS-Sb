@@ -41,6 +41,8 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
     private final Map<View, Integer> hiddenBatteries = new IdentityHashMap<>();
     private final ArrayList<Faded> faded = new ArrayList<>();
     private final Map<ViewGroup, boolean[]> unclipped = new IdentityHashMap<>();
+    /** Whether this is the panel header, which has its own icon sizes, offsets and gaps. */
+    private final boolean panel;
     private ViewTreeObserver observer;
     private boolean active, failed;
 
@@ -50,6 +52,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
         this.root = root;
         this.host = host;
         this.statusIcons = statusIcons;
+        this.panel = panel;
         if (statusIcons.getParent() != host) throw new IllegalStateException("statusIcons moved");
         addIgnored = runtime.symbols.method(SamsungSymbols.STATUS_ICONS, "addIgnoredSlot", String.class);
         removeIgnored = runtime.symbols.method(SamsungSymbols.STATUS_ICONS, "removeIgnoredSlot", String.class);
@@ -100,7 +103,7 @@ abstract class Binding implements ViewTreeObserver.OnPreDrawListener, View.OnAtt
                 cluster.setTypeface(runtime.typeface());
                 applyLeading();
                 if (systemIcons != null) systemIcons.settingsChanged();
-                unclip(runtime.settings().overflows());
+                unclip(runtime.settings().overflows(panel));
                 onUpdate();
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {

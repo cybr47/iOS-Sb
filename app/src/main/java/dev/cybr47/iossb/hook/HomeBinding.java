@@ -138,11 +138,11 @@ final class HomeBinding extends Binding {
         BarSettings settings = runtime.settings();
         float size = clock.getTextSize();
         if (size != clockAppliedSize) clockStockSize = size;
-        float target = clockStockSize * settings.factor(BarSettings.StatusIcon.CLOCK);
+        float target = clockStockSize * settings.factor(BarSettings.StatusIcon.CLOCK, false);
         if (target != size) clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, target);
         clockAppliedSize = clock.getTextSize();
         if (Float.isNaN(clockStockShift)) clockStockShift = clock.getTranslationY();
-        float shift = clockStockShift - settings.offset(BarSettings.StatusIcon.CLOCK)
+        float shift = clockStockShift - settings.offset(BarSettings.StatusIcon.CLOCK, false)
                 * root.getResources().getDisplayMetrics().density;
         if (clock.getTranslationY() != shift) clock.setTranslationY(shift);
     }

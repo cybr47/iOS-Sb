@@ -24,13 +24,13 @@ The module requires modern API 102 and framework Remote Preferences. The saved t
 | Enable iOS status bar | Applies or removes the iOS icons live. |
 | Battery percentage | **Show only in Quick Settings**, **Show everywhere** or **Hide everywhere**. The battery icon is always shown. |
 | Show 4G / 5G on mobile data | Shows the network type after the signal bars when Wi-Fi is off and mobile data is on. |
-| Resize status icons | Pick an icon from the grid, then set its size (50% to 150%), its height (up to 16 dp up or down) and the gap to its left, in steps of 0.1: drag the slider, tap − or +, or hold them. **Reset this icon** restores that icon only, **Reset all icons** restores every one. |
+| Resize status icons | Two tabs, **Status Bar** and **Panel Icons**, each with its own sizes. Pick an icon from the tab's grid, then set its size (50% to 150%), its height (up to 16 dp up or down) and the gap to its left, in steps of 0.1: drag the slider, tap − or +, or hold them. **Reset this icon** restores that icon only, **Reset all status bar icons** / **Reset all panel icons** restore every icon of that tab. |
 | Gap between clock and notification icons | 0 to 16 dp, 6 dp by default. |
 
-**Status bar icons** appear in the status bar and in Quick Settings: mobile signal, 4G / 5G, Wi-Fi, airplane mode, battery, battery percentage, clock, hotspot, silent, vibrate, Do Not Disturb, location and work profile. **Panel only icons** are ones One UI 9 shows only in the Quick Settings and notification panel header: Bluetooth, VPN, alarm, NFC, headphones, rotation lock and data saver.
+**Status Bar** changes the icons of the status bar: mobile signal, 4G / 5G, Wi-Fi, airplane mode, battery, battery percentage, clock, hotspot, silent, vibrate, Do Not Disturb, location and work profile. **Panel Icons** changes the icons of the Quick Settings and notification panel header, separately: the same icons except the clock, plus the ones One UI 9 shows only there (Bluetooth, VPN, alarm, NFC, headphones, rotation lock and data saver). Settings saved by 0.6.2 or earlier give the panel the status bar's sizes, as before.
 
 - Hotspot, silent, vibrate, Do Not Disturb, location, work profile, NFC and data saver keep Samsung's artwork at any size or position. The grid loads their pictures from System UI on the phone.
-- For the icons One UI places itself (hotspot onwards and the panel only icons) the gap is the change from One UI's spacing, from -8 to +16 dp.
+- For the icons One UI places itself (hotspot onwards, and Bluetooth onwards in the panel) the gap is the change from One UI's spacing, from -8 to +16 dp.
 - For the first icon of the module's own group, usually mobile signal or Wi-Fi, the gap moves the whole group.
 - Clock changes only the status bar's clock, not the one in the panel. Its gap is the setting below.
 

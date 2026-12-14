@@ -43,9 +43,15 @@ public final class SettingsActivity extends Activity {
     private TextView toolbarTitle;
     private int tab = TabBar.STATUS_BAR;
     private IconPicker homeIcons, panelIcons;
+    private SegmentedTabs iconTabs;
+    private TextView resetIconsLabel;
     private LinearLayout iconControls;
     private View iconGapBlock;
-    private BarSettings.StatusIcon selectedIcon = BarSettings.StatusIcon.SIGNAL;
+    /** Whether the resize card shows the panel header's icons rather than the status bar's. */
+    private boolean panelSurface;
+    /** The selected icon of each resize tab; each tab keeps its own. */
+    private BarSettings.StatusIcon homeIcon = BarSettings.StatusIcon.SIGNAL,
+            panelIcon = BarSettings.StatusIcon.SIGNAL;
     private boolean applying;
     private final Runnable changed = this::render;
 
@@ -164,10 +170,9 @@ public final class SettingsActivity extends Activity {
         buildNotificationsPage(notificationPage);
         if (savedInstanceState != null) {
             tab = savedInstanceState.getInt("tab", TabBar.STATUS_BAR);
-            int icon = savedInstanceState.getInt("icon", 0);
-            if (icon >= 0 && icon < BarSettings.StatusIcon.values().length) {
-                selectedIcon = BarSettings.StatusIcon.values()[icon];
-            }
+            panelSurface = savedInstanceState.getBoolean("panelIcons", false);
+            homeIcon = restoredIcon(savedInstanceState.getInt("icon", 0), BarSettings.StatusIcon.HOME);
+            panelIcon = restoredIcon(savedInstanceState.getInt("panelIcon", 0), BarSettings.StatusIcon.PANEL_ICONS);
         }
         buildStatusPage(statusPage);
         showTab(tab);
@@ -189,17 +194,25 @@ public final class SettingsActivity extends Activity {
                 "The status bar hides mobile signal while Wi-Fi is connected.",
                 checked -> save(connection.settings().withNetworkType(checked)));
 
-        LinearLayout home = page.section("Resize status icons");
-        homeIcons = new IconPicker(ui, "Status bar icons", BarSettings.StatusIcon.HOME, this::pickIcon);
-        home.addView(homeIcons);
-        LinearLayout panel = page.card();
-        panelIcons = new IconPicker(ui, "Panel only icons", BarSettings.StatusIcon.PANEL, this::pickIcon);
-        panel.addView(panelIcons);
+        LinearLayout resize = page.section("Resize status icons");
+        iconTabs = new SegmentedTabs(ui, new String[] {"Status Bar", "Panel Icons"}, this::pickSurface);
+        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1, -2);
+        tabParams.setMargins(ui.dp(14), ui.dp(14), ui.dp(14), 0);
+        resize.addView(iconTabs, tabParams);
+        // The status bar's icons and the panel header's icons each have their own size, height
+        // and gap; one grid is shown at a time.
+        homeIcons = new IconPicker(ui, null, BarSettings.StatusIcon.HOME, this::pickIcon);
+        resize.addView(homeIcons);
+        panelIcons = new IconPicker(ui, null, BarSettings.StatusIcon.PANEL_ICONS, this::pickIcon);
+        resize.addView(panelIcons);
         buildIconControls();
-        page.card().addView(ui.action("Reset all icons", () -> {
-            save(connection.settings().resetIcons());
+        LinearLayout resetAll = (LinearLayout) ui.action("", () -> {
+            save(connection.settings().resetIcons(panelSurface));
             showIconScale();
-        }));
+        });
+        resetIconsLabel = (TextView) resetAll.getChildAt(0);
+        page.card().addView(resetAll);
+        showSurface();
 
         LinearLayout clockSection = page.section("Clock");
         LinearLayout gapBlock = ui.block("Gap between clock and notification icons");
@@ -239,8 +252,8 @@ public final class SettingsActivity extends Activity {
         sizeBlock.addView(iconLabel);
         iconScale = fineSlider(sizeBlock, BarSettings.MIN_SCALE * BarSettings.TENTHS,
                 BarSettings.MAX_SCALE * BarSettings.TENTHS, value -> {
-                    iconLabel.setText(scaleText(selectedIcon, value));
-                    save(connection.settings().withScale(selectedIcon, value));
+                    iconLabel.setText(scaleText(selectedIcon(), value));
+                    save(connection.settings().withScale(selectedIcon(), panelSurface, value));
                 });
 
         LinearLayout offsetBlock = ui.block(null);
@@ -249,8 +262,8 @@ public final class SettingsActivity extends Activity {
         offsetBlock.addView(offsetLabel);
         iconOffset = fineSlider(offsetBlock, -BarSettings.MAX_OFFSET * BarSettings.TENTHS,
                 BarSettings.MAX_OFFSET * BarSettings.TENTHS, value -> {
-                    offsetLabel.setText(offsetText(selectedIcon, value));
-                    save(connection.settings().withOffset(selectedIcon, value));
+                    offsetLabel.setText(offsetText(selectedIcon(), value));
+                    save(connection.settings().withOffset(selectedIcon(), panelSurface, value));
                 });
 
         LinearLayout gapBlock = ui.block(null);
@@ -260,25 +273,50 @@ public final class SettingsActivity extends Activity {
         gapBlock.addView(iconGapLabel);
         iconGap = fineSlider(gapBlock, BarSettings.MIN_ICON_GAP * BarSettings.TENTHS,
                 BarSettings.MAX_ICON_GAP * BarSettings.TENTHS, value -> {
-                    iconGapLabel.setText(iconGapText(selectedIcon, value));
-                    save(connection.settings().withGap(selectedIcon, value));
+                    iconGapLabel.setText(iconGapText(selectedIcon(), value));
+                    save(connection.settings().withGap(selectedIcon(), panelSurface, value));
                 });
 
         iconControls.addView(ui.action("Reset this icon", () -> {
-            save(connection.settings().resetIcon(selectedIcon));
+            save(connection.settings().resetIcon(selectedIcon(), panelSurface));
             showIconScale();
         }));
+    }
+
+    /** Moves the controls below the selected icon's row in the shown grid and returns that row. */
+    private View placeIconControls() {
+        return (panelSurface ? panelIcons : homeIcons).select(selectedIcon(), iconControls);
+    }
+
+    private BarSettings.StatusIcon selectedIcon() {
+        return panelSurface ? panelIcon : homeIcon;
+    }
+
+    private static BarSettings.StatusIcon restoredIcon(int ordinal, java.util.List<BarSettings.StatusIcon> icons) {
+        BarSettings.StatusIcon[] all = BarSettings.StatusIcon.values();
+        return ordinal >= 0 && ordinal < all.length && icons.contains(all[ordinal])
+                ? all[ordinal] : BarSettings.StatusIcon.SIGNAL;
+    }
+
+    /** Switches the resize card between the status bar's icons (0) and the panel's (1). */
+    private void pickSurface(int index) {
+        panelSurface = index == 1;
+        showSurface();
+        showIconScale();
+    }
+
+    /** Shows the grid, controls and reset label of the current resize tab. */
+    private void showSurface() {
+        iconTabs.select(panelSurface ? 1 : 0);
+        homeIcons.setVisibility(panelSurface ? View.GONE : View.VISIBLE);
+        panelIcons.setVisibility(panelSurface ? View.VISIBLE : View.GONE);
+        resetIconsLabel.setText(panelSurface ? "Reset all panel icons" : "Reset all status bar icons");
         placeIconControls();
     }
 
-    /** Moves the controls below the selected icon's row and returns that row. */
-    private View placeIconControls() {
-        View first = homeIcons.select(selectedIcon, iconControls), second = panelIcons.select(selectedIcon, iconControls);
-        return first != null ? first : second;
-    }
-
     private void pickIcon(BarSettings.StatusIcon icon) {
-        selectedIcon = icon;
+        if (panelSurface) panelIcon = icon;
+        else homeIcon = icon;
         View row = placeIconControls();
         showIconScale();
         ScrollView scroll = statusPage.scroll;
@@ -354,7 +392,9 @@ public final class SettingsActivity extends Activity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putInt("tab", tab);
-        outState.putInt("icon", selectedIcon.ordinal());
+        outState.putInt("icon", homeIcon.ordinal());
+        outState.putInt("panelIcon", panelIcon.ordinal());
+        outState.putBoolean("panelIcons", panelSurface);
     }
 
     private Page current() {
@@ -462,9 +502,10 @@ public final class SettingsActivity extends Activity {
     /** Shows the selected icon's size, height and gap on the three sliders. */
     private void showIconScale() {
         BarSettings current = connection.settings();
-        int value = current.scaleTenths(selectedIcon);
-        int offset = current.offsetTenths(selectedIcon);
-        int gap = current.gapTenths(selectedIcon);
+        BarSettings.StatusIcon selectedIcon = selectedIcon();
+        int value = current.scaleTenths(selectedIcon, panelSurface);
+        int offset = current.offsetTenths(selectedIcon, panelSurface);
+        int gap = current.gapTenths(selectedIcon, panelSurface);
         boolean wasApplying = applying;
         applying = true;
         iconScale.setProgress(value);

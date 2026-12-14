@@ -53,6 +53,8 @@ final class SystemIcons {
     private final Field statusBarIcon, icon, slotName;
     /** The header draws a separate blurred shadow under each icon; null in the home bar. */
     private final Shadow shadow;
+    /** Whether these icons sit in the panel header, which has its own sizes, offsets and gaps. */
+    private final boolean panel;
     private final String systemUi;
     private final SparseArray<StatusSymbol> symbols = new SparseArray<>();
     /** One UI's slot names to the icon whose size and position apply. */
@@ -98,6 +100,7 @@ final class SystemIcons {
         slotName = runtime.symbols.field(SamsungSymbols.ICON_VIEW, "mSlot");
         if (slotName.getType() != String.class) throw new ClassCastException(slotName.getType().getName());
         shadow = header ? new Shadow(runtime.symbols) : null;
+        panel = header;
         systemUi = container.getContext().getPackageName();
         Resources resources = container.getResources();
         for (StatusSymbol symbol : StatusSymbol.values()) {
@@ -132,8 +135,8 @@ final class SystemIcons {
 
     private boolean upToDate(Slot slot) {
         BarSettings settings = runtime.settings();
-        return slot.scale == settings.scaleTenths(slot.kind) && slot.offset == settings.offsetTenths(slot.kind)
-                && slot.gap == settings.gapTenths(slot.kind);
+        return slot.scale == settings.scaleTenths(slot.kind, panel) && slot.offset == settings.offsetTenths(slot.kind, panel)
+                && slot.gap == settings.gapTenths(slot.kind, panel);
     }
 
     /** Runs before each frame of the bar. An unexpected error ends only this feature. */
@@ -207,12 +210,12 @@ final class SystemIcons {
             if (kind == null || fixed.contains(kind)) return;
             BarSettings settings = runtime.settings();
             slot.kind = kind;
-            slot.scale = settings.scaleTenths(kind);
-            slot.offset = settings.offsetTenths(kind);
-            slot.gap = settings.gapTenths(kind);
-            if (!settings.adjusted(kind)) return;
+            slot.scale = settings.scaleTenths(kind, panel);
+            slot.offset = settings.offsetTenths(kind, panel);
+            slot.gap = settings.gapTenths(kind, panel);
+            if (!settings.adjusted(kind, panel)) return;
             Drawable shown = slot.current;
-            AdjustedIcon adjusted = adjusted(view, shown, settings, kind);
+            AdjustedIcon adjusted = adjusted(view, shown, settings, kind, panel);
             if (slot.original == null) slot.original = shown;
             slot.current = adjusted;
             view.setImageDrawable(adjusted);
@@ -226,10 +229,11 @@ final class SystemIcons {
         }
     }
 
-    private static AdjustedIcon adjusted(ImageView view, Drawable icon, BarSettings settings, StatusIcon kind) {
+    private static AdjustedIcon adjusted(ImageView view, Drawable icon, BarSettings settings, StatusIcon kind,
+            boolean panel) {
         float density = view.getResources().getDisplayMetrics().density;
-        return new AdjustedIcon(icon, settings.factor(kind), settings.offset(kind) * density,
-                settings.gap(kind) * density);
+        return new AdjustedIcon(icon, settings.factor(kind, panel), settings.offset(kind, panel) * density,
+                settings.gap(kind, panel) * density);
     }
 
     /**

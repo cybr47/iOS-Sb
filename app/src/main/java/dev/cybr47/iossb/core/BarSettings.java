@@ -8,25 +8,33 @@ import java.util.List;
 /**
  * Module preferences.
  *
+ * <p>Icon size, height and gap are kept twice: once for the status bar (home and lock screen)
+ * and once for the panel header (Quick Settings and notification shade), so the two can differ.
+ * Methods that read or change them take {@code panel}: false for the status bar, true for the panel.
+ *
  * @param enabled        master switch
  * @param batteryPercent where the percentage next to the battery is shown
  * @param networkType    show 4G / 5G next to the mobile signal while on mobile data
  * @param clockGap       gap between the clock and the notification icons, in dp
- * @param scales         size of each {@link StatusIcon} in tenths of a percent (500 to 1500, so
- *                       50.0% to 150.0%), in enum order
+ * @param scales         status bar size of each {@link StatusIcon} in tenths of a percent (500 to
+ *                       1500, so 50.0% to 150.0%), in enum order
  * @param notificationRoundness notification corner radius, 0 to 100 percent of One UI's own
  * @param continuousCorners     draw notification corners with iOS-style continuous curvature
- * @param offsets        vertical position of each {@link StatusIcon} in tenths of a dp, positive
- *                       moves it up (-160 to 160, so -16.0 to 16.0 dp; 0 is centred), in enum order
- * @param gaps           space to the left of each {@link StatusIcon} in tenths of a dp (0 to 160,
- *                       so 0.0 to 16.0 dp; from -80 for One UI's own icons), in enum order
+ * @param offsets        status bar vertical position of each {@link StatusIcon} in tenths of a dp,
+ *                       positive moves it up (-160 to 160, so -16.0 to 16.0 dp; 0 is centred)
+ * @param gaps           status bar space to the left of each {@link StatusIcon} in tenths of a dp
+ *                       (0 to 160, so 0.0 to 16.0 dp; from -80 for One UI's own icons)
  * @param mediaRoundness music card corner radius, 0 to 100 percent of One UI's own
  * @param musicWaves     how the waves of One UI's music card animate
+ * @param panelScales    as {@code scales}, for the panel header; null copies {@code scales}
+ * @param panelOffsets   as {@code offsets}, for the panel header; null copies {@code offsets}
+ * @param panelGaps      as {@code gaps}, for the panel header; null copies {@code gaps}
  */
 public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolean networkType,
                           int clockGap, List<Integer> scales, int notificationRoundness,
                           boolean continuousCorners, List<Integer> offsets, List<Integer> gaps,
-                          int mediaRoundness, MusicWaves musicWaves) {
+                          int mediaRoundness, MusicWaves musicWaves, List<Integer> panelScales,
+                          List<Integer> panelOffsets, List<Integer> panelGaps) {
     public static final String GROUP = "status_bar";
     public static final String KEY = "settings";
     /** Icon sizes, heights and gaps are stored in tenths: 0.1% and 0.1 dp steps. */
@@ -101,6 +109,13 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         /** Icons outside that list, which One UI shows only in the Quick Settings and shade header. */
         public static final List<StatusIcon> PANEL = List.of(BLUETOOTH, VPN, ALARM, NFC, HEADSET, ROTATION,
                 DATA_SAVER);
+        /**
+         * Icons of the panel header (Quick Settings and notification shade): the iOS icons, then
+         * every One UI icon. The home clock is not here; the header has its own clock.
+         */
+        public static final List<StatusIcon> PANEL_ICONS = List.of(SIGNAL, WIFI, NETWORK, AIRPLANE, BATTERY,
+                PERCENT, HOTSPOT, SILENT, VIBRATE, DO_NOT_DISTURB, LOCATION, WORK_PROFILE, BLUETOOTH, VPN,
+                ALARM, NFC, HEADSET, ROTATION, DATA_SAVER);
 
         public final String label;
         /** Names of One UI's icon slots this stands for; empty for the icons the module draws. */
@@ -154,28 +169,25 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     public BarSettings {
         if (batteryPercent == null) batteryPercent = BatteryPercent.EVERYWHERE;
         clockGap = clamp(clockGap, MIN_CLOCK_GAP, MAX_CLOCK_GAP);
-        List<Integer> normalized = new ArrayList<>(StatusIcon.values().length);
-        for (int i = 0; i < StatusIcon.values().length; i++) {
-            Integer value = scales != null && i < scales.size() ? scales.get(i) : null;
-            normalized.add(clamp(value == null ? DEFAULT_SCALE * TENTHS : value,
-                    MIN_SCALE * TENTHS, MAX_SCALE * TENTHS));
-        }
-        scales = List.copyOf(normalized);
         notificationRoundness = clamp(notificationRoundness, 0, 100);
         mediaRoundness = clamp(mediaRoundness, 0, 100);
         if (musicWaves == null) musicWaves = MusicWaves.SMOOTH;
-        List<Integer> shifted = new ArrayList<>(StatusIcon.values().length);
-        List<Integer> spaced = new ArrayList<>(StatusIcon.values().length);
-        for (StatusIcon icon : StatusIcon.values()) {
-            int i = icon.ordinal();
-            Integer offset = offsets != null && i < offsets.size() ? offsets.get(i) : null;
-            shifted.add(clamp(offset == null ? 0 : offset, -MAX_OFFSET * TENTHS, MAX_OFFSET * TENTHS));
-            Integer gap = gaps != null && i < gaps.size() ? gaps.get(i) : null;
-            spaced.add(clamp(gap == null ? icon.defaultGap * TENTHS : gap,
-                    icon.minGap() * TENTHS, MAX_ICON_GAP * TENTHS));
-        }
-        offsets = List.copyOf(shifted);
-        gaps = List.copyOf(spaced);
+        scales = scales(scales);
+        offsets = offsets(offsets);
+        gaps = gaps(gaps);
+        // Settings saved before the panel had its own values keep what the panel showed.
+        panelScales = panelScales == null ? scales : scales(panelScales);
+        panelOffsets = panelOffsets == null ? offsets : offsets(panelOffsets);
+        panelGaps = panelGaps == null ? gaps : gaps(panelGaps);
+    }
+
+    /** Before the panel had its own sizes: the panel shares the status bar's. */
+    public BarSettings(boolean enabled, BatteryPercent batteryPercent, boolean networkType,
+                       int clockGap, List<Integer> scales, int notificationRoundness,
+                       boolean continuousCorners, List<Integer> offsets, List<Integer> gaps,
+                       int mediaRoundness, MusicWaves musicWaves) {
+        this(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness, continuousCorners,
+                offsets, gaps, mediaRoundness, musicWaves, null, null, null);
     }
 
     public BarSettings(boolean enabled, BatteryPercent batteryPercent, boolean networkType,
@@ -184,86 +196,142 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
                 DEFAULT_ROUNDNESS, MusicWaves.SMOOTH);
     }
 
+    /** One value per icon, missing ones at the default size, all within the size range. */
+    private static List<Integer> scales(List<Integer> values) {
+        List<Integer> result = new ArrayList<>(StatusIcon.values().length);
+        for (StatusIcon icon : StatusIcon.values()) {
+            Integer value = at(values, icon);
+            result.add(clamp(value == null ? DEFAULT_SCALE * TENTHS : value, MIN_SCALE * TENTHS, MAX_SCALE * TENTHS));
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<Integer> offsets(List<Integer> values) {
+        List<Integer> result = new ArrayList<>(StatusIcon.values().length);
+        for (StatusIcon icon : StatusIcon.values()) {
+            Integer value = at(values, icon);
+            result.add(clamp(value == null ? 0 : value, -MAX_OFFSET * TENTHS, MAX_OFFSET * TENTHS));
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<Integer> gaps(List<Integer> values) {
+        List<Integer> result = new ArrayList<>(StatusIcon.values().length);
+        for (StatusIcon icon : StatusIcon.values()) {
+            Integer value = at(values, icon);
+            result.add(clamp(value == null ? icon.defaultGap * TENTHS : value,
+                    icon.minGap() * TENTHS, MAX_ICON_GAP * TENTHS));
+        }
+        return List.copyOf(result);
+    }
+
+    private static Integer at(List<Integer> values, StatusIcon icon) {
+        return values != null && icon.ordinal() < values.size() ? values.get(icon.ordinal()) : null;
+    }
+
+    private static List<Integer> replaced(List<Integer> values, StatusIcon icon, int value) {
+        List<Integer> next = new ArrayList<>(values);
+        next.set(icon.ordinal(), value);
+        return next;
+    }
+
+    /** Copy with new icon values for one surface; the other surface keeps its own. */
+    private BarSettings withIcons(boolean panel, List<Integer> scales, List<Integer> offsets, List<Integer> gaps) {
+        return panel
+                ? new BarSettings(enabled, batteryPercent, networkType, clockGap, this.scales, notificationRoundness,
+                        continuousCorners, this.offsets, this.gaps, mediaRoundness, musicWaves, scales, offsets, gaps)
+                : new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
+                        continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets,
+                        panelGaps);
+    }
+
+    private List<Integer> scales(boolean panel) {
+        return panel ? panelScales : scales;
+    }
+
+    private List<Integer> offsets(boolean panel) {
+        return panel ? panelOffsets : offsets;
+    }
+
+    private List<Integer> gaps(boolean panel) {
+        return panel ? panelGaps : gaps;
+    }
+
     public BarSettings withNotificationRoundness(int value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, value, continuousCorners,
-                offsets, gaps, mediaRoundness, musicWaves);
+                offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps);
     }
 
     public BarSettings withMediaRoundness(int value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, gaps, value, musicWaves);
+                continuousCorners, offsets, gaps, value, musicWaves, panelScales, panelOffsets, panelGaps);
     }
 
     public BarSettings withMusicWaves(MusicWaves value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, gaps, mediaRoundness, value);
+                continuousCorners, offsets, gaps, mediaRoundness, value, panelScales, panelOffsets, panelGaps);
     }
 
     public BarSettings withContinuousCorners(boolean value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness, value,
-                offsets, gaps, mediaRoundness, musicWaves);
+                offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps);
     }
 
     /** Vertical offset in tenths of a dp, positive is up. */
-    public int offsetTenths(StatusIcon icon) {
-        return offsets.get(icon.ordinal());
+    public int offsetTenths(StatusIcon icon, boolean panel) {
+        return offsets(panel).get(icon.ordinal());
     }
 
     /** Vertical offset in dp, positive is up. */
-    public float offset(StatusIcon icon) {
-        return offsetTenths(icon) / (float) TENTHS;
+    public float offset(StatusIcon icon, boolean panel) {
+        return offsetTenths(icon, panel) / (float) TENTHS;
     }
 
     /** @param value offset in tenths of a dp */
-    public BarSettings withOffset(StatusIcon icon, int value) {
-        List<Integer> next = new ArrayList<>(offsets);
-        next.set(icon.ordinal(), value);
-        return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, next, gaps, mediaRoundness, musicWaves);
+    public BarSettings withOffset(StatusIcon icon, boolean panel, int value) {
+        return withIcons(panel, scales(panel), replaced(offsets(panel), icon, value), gaps(panel));
     }
 
-    /** True when an icon can reach outside the space One UI's layout gives it. */
-    public boolean overflows() {
+    /** True when an icon of this surface can reach outside the space One UI's layout gives it. */
+    public boolean overflows(boolean panel) {
         for (StatusIcon icon : StatusIcon.values()) {
-            if (offsetTenths(icon) != 0) return true;
-            if (icon.isNative() && (scaleTenths(icon) > DEFAULT_SCALE * TENTHS || gapTenths(icon) < 0)) return true;
+            if (offsetTenths(icon, panel) != 0) return true;
+            if (icon.isNative() && (scaleTenths(icon, panel) > DEFAULT_SCALE * TENTHS
+                    || gapTenths(icon, panel) < 0)) return true;
         }
         return false;
     }
 
-    /** True when the icon has a size, position or gap other than its default. */
-    public boolean adjusted(StatusIcon icon) {
-        return scaleTenths(icon) != DEFAULT_SCALE * TENTHS || offsetTenths(icon) != 0
-                || gapTenths(icon) != icon.defaultGap * TENTHS;
+    /** True when the icon has a size, position or gap other than its default on this surface. */
+    public boolean adjusted(StatusIcon icon, boolean panel) {
+        return scaleTenths(icon, panel) != DEFAULT_SCALE * TENTHS || offsetTenths(icon, panel) != 0
+                || gapTenths(icon, panel) != icon.defaultGap * TENTHS;
     }
 
     /** Space to the icon's left in tenths of a dp. */
-    public int gapTenths(StatusIcon icon) {
-        return gaps.get(icon.ordinal());
+    public int gapTenths(StatusIcon icon, boolean panel) {
+        return gaps(panel).get(icon.ordinal());
     }
 
     /** Space to the icon's left in dp. */
-    public float gap(StatusIcon icon) {
-        return gapTenths(icon) / (float) TENTHS;
+    public float gap(StatusIcon icon, boolean panel) {
+        return gapTenths(icon, panel) / (float) TENTHS;
     }
 
     /** @param value gap in tenths of a dp */
-    public BarSettings withGap(StatusIcon icon, int value) {
-        List<Integer> next = new ArrayList<>(gaps);
-        next.set(icon.ordinal(), value);
-        return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, next, mediaRoundness, musicWaves);
+    public BarSettings withGap(StatusIcon icon, boolean panel, int value) {
+        return withIcons(panel, scales(panel), offsets(panel), replaced(gaps(panel), icon, value));
     }
 
-    /** Size, position and gap of one icon back to their defaults. */
-    public BarSettings resetIcon(StatusIcon icon) {
-        return withScale(icon, DEFAULT_SCALE * TENTHS).withOffset(icon, 0).withGap(icon, icon.defaultGap * TENTHS);
+    /** Size, position and gap of one icon on one surface back to their defaults. */
+    public BarSettings resetIcon(StatusIcon icon, boolean panel) {
+        return withScale(icon, panel, DEFAULT_SCALE * TENTHS).withOffset(icon, panel, 0)
+                .withGap(icon, panel, icon.defaultGap * TENTHS);
     }
 
-    /** Sizes, positions and gaps of every icon back to their defaults. */
-    public BarSettings resetIcons() {
-        return new BarSettings(enabled, batteryPercent, networkType, clockGap, List.of(), notificationRoundness,
-                continuousCorners, List.of(), List.of(), mediaRoundness, musicWaves);
+    /** Sizes, positions and gaps of every icon on one surface back to their defaults. */
+    public BarSettings resetIcons(boolean panel) {
+        return withIcons(panel, List.of(), List.of(), List.of());
     }
 
     /** True when notification corners differ from One UI's. Independent of the status bar switch. */
@@ -277,46 +345,43 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     }
 
     /** Size in tenths of a percent. */
-    public int scaleTenths(StatusIcon icon) {
-        return scales.get(icon.ordinal());
+    public int scaleTenths(StatusIcon icon, boolean panel) {
+        return scales(panel).get(icon.ordinal());
     }
 
     /** Size in percent. */
-    public float scale(StatusIcon icon) {
-        return scaleTenths(icon) / (float) TENTHS;
+    public float scale(StatusIcon icon, boolean panel) {
+        return scaleTenths(icon, panel) / (float) TENTHS;
     }
 
     /** Multiplier for drawing, 0.5 to 1.5. */
-    public float factor(StatusIcon icon) {
-        return scaleTenths(icon) / (100f * TENTHS);
+    public float factor(StatusIcon icon, boolean panel) {
+        return scaleTenths(icon, panel) / (100f * TENTHS);
     }
 
     /** @param value size in tenths of a percent */
-    public BarSettings withScale(StatusIcon icon, int value) {
-        List<Integer> next = new ArrayList<>(scales);
-        next.set(icon.ordinal(), value);
-        return new BarSettings(enabled, batteryPercent, networkType, clockGap, next, notificationRoundness,
-                continuousCorners, offsets, gaps, mediaRoundness, musicWaves);
+    public BarSettings withScale(StatusIcon icon, boolean panel, int value) {
+        return withIcons(panel, replaced(scales(panel), icon, value), offsets(panel), gaps(panel));
     }
 
     public BarSettings withEnabled(boolean value) {
         return new BarSettings(value, batteryPercent, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, gaps, mediaRoundness, musicWaves);
+                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps);
     }
 
     public BarSettings withBatteryPercent(BatteryPercent value) {
         return new BarSettings(enabled, value, networkType, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, gaps, mediaRoundness, musicWaves);
+                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps);
     }
 
     public BarSettings withNetworkType(boolean value) {
         return new BarSettings(enabled, batteryPercent, value, clockGap, scales, notificationRoundness,
-                continuousCorners, offsets, gaps, mediaRoundness, musicWaves);
+                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps);
     }
 
     public BarSettings withClockGap(int value) {
         return new BarSettings(enabled, batteryPercent, networkType, value, scales, notificationRoundness,
-                continuousCorners, offsets, gaps, mediaRoundness, musicWaves);
+                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps);
     }
 
     public static BarSettings read(SharedPreferences preferences) {
@@ -324,14 +389,16 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     }
 
     /**
-     * Version 9: switch, percentage, network type, clock gap, notification roundness, continuous
+     * Version 10: switch, percentage, network type, clock gap, notification roundness, continuous
      * corners, the icon count n, then n scales, n vertical offsets and n gaps in StatusIcon order
-     * (new icons can be appended later), then the music card roundness and the music wave mode.
-     * Scales, offsets and gaps are in tenths; version 8 lacked the wave mode, and version 7 had
-     * version 8's layout in whole percent and dp.
+     * (new icons can be appended later), then the music card roundness and the music wave mode,
+     * then the panel's icon count and its scales, offsets and gaps the same way. Scales, offsets
+     * and gaps are in tenths. Version 9 ended after the wave mode (the panel shared the status
+     * bar's values), version 8 lacked the wave mode, and version 7 had version 8's layout in whole
+     * percent and dp.
      */
     public String encode() {
-        List<String> fields = new ArrayList<>(List.of("9", flag(enabled), batteryPercent.name(),
+        List<String> fields = new ArrayList<>(List.of("10", flag(enabled), batteryPercent.name(),
                 flag(networkType), Integer.toString(clockGap), Integer.toString(notificationRoundness),
                 flag(continuousCorners), Integer.toString(scales.size())));
         for (int value : scales) fields.add(Integer.toString(value));
@@ -339,11 +406,16 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         for (int value : gaps) fields.add(Integer.toString(value));
         fields.add(Integer.toString(mediaRoundness));
         fields.add(musicWaves.name());
+        fields.add(Integer.toString(panelScales.size()));
+        for (int value : panelScales) fields.add(Integer.toString(value));
+        for (int value : panelOffsets) fields.add(Integer.toString(value));
+        for (int value : panelGaps) fields.add(Integer.toString(value));
         return String.join("\n", fields);
     }
 
     /**
-     * Reads versions 4 to 9; older versions get default offsets and gaps. Version 3 keeps
+     * Reads versions 4 to 10; older versions get default offsets and gaps, and before version 10
+     * the panel takes the status bar's sizes, offsets and gaps. Version 3 keeps
      * everything and maps its 4G / 5G size to {@link StatusIcon#NETWORK}; versions 1 and 2 keep
      * the switch and percentage mode.
      */
@@ -351,7 +423,8 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         if (value == null) return DEFAULT;
         String[] fields = value.split("\n");
         try {
-            boolean v9 = fields[0].equals("9"), v8 = v9 || fields[0].equals("8"), v7 = v8 || fields[0].equals("7");
+            boolean v10 = fields[0].equals("10"), v9 = v10 || fields[0].equals("9"),
+                    v8 = v9 || fields[0].equals("8"), v7 = v8 || fields[0].equals("7");
             if (fields.length >= 8 && (v7 || fields[0].equals("6"))) {
                 int count = Integer.parseInt(fields[7]);
                 if (count < 0 || fields.length < 8 + 3 * count + (v9 ? 2 : v7 ? 1 : 0)) return DEFAULT;
@@ -363,11 +436,27 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
                     offsets.add(Integer.parseInt(fields[8 + count + i]) * unit);
                     gaps.add(Integer.parseInt(fields[8 + 2 * count + i]) * unit);
                 }
+                List<Integer> panelScales = null, panelOffsets = null, panelGaps = null;
+                if (v10) {
+                    int start = 10 + 3 * count;
+                    if (fields.length <= start) return DEFAULT;
+                    int panelCount = Integer.parseInt(fields[start]);
+                    if (panelCount < 0 || fields.length < start + 1 + 3 * panelCount) return DEFAULT;
+                    panelScales = new ArrayList<>();
+                    panelOffsets = new ArrayList<>();
+                    panelGaps = new ArrayList<>();
+                    for (int i = 0; i < panelCount; i++) {
+                        panelScales.add(Integer.parseInt(fields[start + 1 + i]));
+                        panelOffsets.add(Integer.parseInt(fields[start + 1 + panelCount + i]));
+                        panelGaps.add(Integer.parseInt(fields[start + 1 + 2 * panelCount + i]));
+                    }
+                }
                 return new BarSettings(fields[1].equals("1"), BatteryPercent.valueOf(fields[2]),
                         fields[3].equals("1"), Integer.parseInt(fields[4]), scales,
                         Integer.parseInt(fields[5]), fields[6].equals("1"), offsets, gaps,
                         v7 ? Integer.parseInt(fields[8 + 3 * count]) : DEFAULT_ROUNDNESS,
-                        v9 ? MusicWaves.valueOf(fields[9 + 3 * count]) : MusicWaves.SMOOTH);
+                        v9 ? MusicWaves.valueOf(fields[9 + 3 * count]) : MusicWaves.SMOOTH,
+                        panelScales, panelOffsets, panelGaps);
             }
             if (fields.length >= 7 && fields[0].equals("5")) {
                 List<Integer> scales = new ArrayList<>();
@@ -386,7 +475,8 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
             if (fields.length == 6 && fields[0].equals("3")) {
                 return new BarSettings(fields[1].equals("1"), BatteryPercent.valueOf(fields[2]),
                         fields[3].equals("1"), Integer.parseInt(fields[5]), List.of())
-                        .withScale(StatusIcon.NETWORK, Integer.parseInt(fields[4]) * TENTHS);
+                        .withScale(StatusIcon.NETWORK, false, Integer.parseInt(fields[4]) * TENTHS)
+                        .withScale(StatusIcon.NETWORK, true, Integer.parseInt(fields[4]) * TENTHS);
             }
             if (fields.length >= 3 && (fields[0].equals("1") || fields[0].equals("2"))) {
                 return DEFAULT.withEnabled(fields[1].equals("1"))
