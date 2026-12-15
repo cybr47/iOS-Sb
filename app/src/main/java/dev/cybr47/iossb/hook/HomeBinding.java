@@ -85,11 +85,13 @@ final class HomeBinding extends Binding {
         addDark.invoke(dispatcher, receiver);
         registered = true;
         cluster.addOnLayoutChangeListener(moved);
+        samsung.addOnLayoutChangeListener(moved);
     }
 
     @Override
     void close() throws ReflectiveOperationException {
         cluster.removeOnLayoutChangeListener(moved);
+        samsung.removeOnLayoutChangeListener(moved);
         try {
             if (registered) removeDark.invoke(dispatcher, receiver);
             registered = false;
@@ -107,12 +109,17 @@ final class HomeBinding extends Binding {
 
     private void applyTint() {
         try {
-            boolean inside = areas.isEmpty() || Boolean.TRUE.equals(inAreas.invoke(null, areas, cluster));
-            cluster.setTint(inside ? darkTint : defaultTint);
+            boolean inside = areas.isEmpty() || Boolean.TRUE.equals(inAreas.invoke(null, areas, tinted()));
+            setTint(inside ? darkTint : defaultTint);
         } catch (ReflectiveOperationException | RuntimeException error) {
             runtime.problem("Unable to apply the status bar tint", error);
-            cluster.setTint(darkTint);
+            setTint(darkTint);
         }
+    }
+
+    @Override
+    void refreshTint() {
+        applyTint();
     }
 
     @Override
@@ -138,11 +145,11 @@ final class HomeBinding extends Binding {
         BarSettings settings = runtime.settings();
         float size = clock.getTextSize();
         if (size != clockAppliedSize) clockStockSize = size;
-        float target = clockStockSize * settings.factor(BarSettings.StatusIcon.CLOCK);
+        float target = clockStockSize * settings.factor(BarSettings.StatusIcon.CLOCK, false);
         if (target != size) clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, target);
         clockAppliedSize = clock.getTextSize();
         if (Float.isNaN(clockStockShift)) clockStockShift = clock.getTranslationY();
-        float shift = clockStockShift - settings.offset(BarSettings.StatusIcon.CLOCK)
+        float shift = clockStockShift - settings.offset(BarSettings.StatusIcon.CLOCK, false)
                 * root.getResources().getDisplayMetrics().density;
         if (clock.getTranslationY() != shift) clock.setTranslationY(shift);
     }

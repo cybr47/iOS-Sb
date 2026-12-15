@@ -34,18 +34,28 @@ public final class SettingsActivity extends Activity {
 
     private SettingsConnection connection;
     private OneUi ui;
-    private OneUi.SwitchRow enabled, networkType, continuous;
-    private Spinner percent, musicWaves;
+    private OneUi.SwitchRow enabled, combineSignal, networkType, continuous, samsungBattery;
+    private Spinner percent, musicWaves, samsungPercent;
     private SeekBar iconScale, iconOffset, iconGap, clockGap, roundness, mediaRoundness;
+    /** The One UI 6 battery's own size and height, in tenths of a dp. */
+    private SeekBar samsungSize, samsungOffset, samsungText, samsungTextOffset;
+    private TextView samsungSizeLabel, samsungOffsetLabel, samsungTextLabel, samsungTextOffsetLabel;
+    private View samsungSizeBlock, samsungOffsetBlock, samsungTextBlock, samsungTextOffsetBlock, samsungReset;
     private TextView iconLabel, offsetLabel, iconGapLabel, gapLabel, roundnessLabel, mediaLabel;
-    private Page statusPage, notificationPage;
+    private Page statusPage, oneBatPage, notificationPage;
     private TabBar tabBar;
     private TextView toolbarTitle;
     private int tab = TabBar.STATUS_BAR;
     private IconPicker homeIcons, panelIcons;
+    private SegmentedTabs iconTabs;
+    private TextView resetIconsLabel;
     private LinearLayout iconControls;
     private View iconGapBlock;
-    private BarSettings.StatusIcon selectedIcon = BarSettings.StatusIcon.SIGNAL;
+    /** Whether the resize card shows the panel header's icons rather than the status bar's. */
+    private boolean panelSurface;
+    /** The selected icon of each resize tab; each tab keeps its own. */
+    private BarSettings.StatusIcon homeIcon = BarSettings.StatusIcon.SIGNAL,
+            panelIcon = BarSettings.StatusIcon.SIGNAL;
     private boolean applying;
     private final Runnable changed = this::render;
 
@@ -121,8 +131,10 @@ public final class SettingsActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(ui.page);
         statusPage = new Page(getString(R.string.app_name));
+        oneBatPage = new Page("OneBat");
         notificationPage = new Page("Notifications");
         root.addView(statusPage.scroll, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(oneBatPage.scroll, new FrameLayout.LayoutParams(-1, -1));
         root.addView(notificationPage.scroll, new FrameLayout.LayoutParams(-1, -1));
 
         // Collapsed app bar: opaque, shows the page title once the large title scrolls away.
@@ -145,7 +157,7 @@ public final class SettingsActivity extends Activity {
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             var safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             // Leave room for the floating bar below the last setting.
-            for (Page page : new Page[] {statusPage, notificationPage}) {
+            for (Page page : new Page[] {statusPage, oneBatPage, notificationPage}) {
                 page.scroll.setPadding(safe.left, safe.top, safe.right, safe.bottom + ui.dp(92));
             }
             toolbar.setPadding(safe.left, safe.top, safe.right, 0);
@@ -162,16 +174,72 @@ public final class SettingsActivity extends Activity {
         });
         setContentView(root);
         buildNotificationsPage(notificationPage);
+        buildOneBatPage(oneBatPage);
         if (savedInstanceState != null) {
             tab = savedInstanceState.getInt("tab", TabBar.STATUS_BAR);
-            int icon = savedInstanceState.getInt("icon", 0);
-            if (icon >= 0 && icon < BarSettings.StatusIcon.values().length) {
-                selectedIcon = BarSettings.StatusIcon.values()[icon];
-            }
+            panelSurface = savedInstanceState.getBoolean("panelIcons", false);
+            homeIcon = restoredIcon(savedInstanceState.getInt("icon", 0), BarSettings.StatusIcon.HOME);
+            panelIcon = restoredIcon(savedInstanceState.getInt("panelIcon", 0), BarSettings.StatusIcon.PANEL_ICONS);
         }
         buildStatusPage(statusPage);
         showTab(tab);
         render();
+    }
+
+    private void buildOneBatPage(Page page) {
+        page.setSubtitle("One UI 6's standing battery for One UI 9");
+        LinearLayout samsung = page.section("Battery");
+        samsungBattery = toggle(samsung, "Enable old Samsung battery icon",
+                "One UI 6's standing battery in One UI 9's own status bar and Quick Settings.",
+                checked -> save(connection.settings().withSamsungBattery(checked)));
+        BarSettings.SamsungPercent[] placements = BarSettings.SamsungPercent.values();
+        String[] placementLabels = new String[placements.length];
+        for (int i = 0; i < placements.length; i++) placementLabels[i] = placements[i].label;
+        samsungPercent = dropdown(samsung, "Battery percentage", placementLabels,
+                position -> save(connection.settings().withSamsungPercent(placements[position])));
+        samsungSizeBlock = ui.block(null);
+        samsung.addView(samsungSizeBlock);
+        samsungSizeLabel = ui.title("");
+        ((LinearLayout) samsungSizeBlock).addView(samsungSizeLabel);
+        samsungSize = fineSlider((LinearLayout) samsungSizeBlock, BarSettings.MIN_SAMSUNG_SIZE,
+                BarSettings.MAX_SAMSUNG_SIZE, value -> {
+                    samsungSizeLabel.setText(samsungSizeText(value));
+                    save(connection.settings().withSamsungSize(value));
+                });
+        samsungOffsetBlock = ui.block(null);
+        samsung.addView(samsungOffsetBlock);
+        samsungOffsetLabel = ui.title("");
+        ((LinearLayout) samsungOffsetBlock).addView(samsungOffsetLabel);
+        samsungOffset = fineSlider((LinearLayout) samsungOffsetBlock, -BarSettings.MAX_OFFSET * BarSettings.TENTHS,
+                BarSettings.MAX_OFFSET * BarSettings.TENTHS, value -> {
+                    samsungOffsetLabel.setText(samsungOffsetText(value));
+                    save(connection.settings().withSamsungOffset(value));
+                });
+        samsungReset = ui.action("Reset battery and percentage",
+                () -> save(connection.settings().resetSamsungBattery()));
+
+        samsungTextBlock = ui.block(null);
+        samsung.addView(samsungTextBlock);
+        samsungTextLabel = ui.title("");
+        ((LinearLayout) samsungTextBlock).addView(samsungTextLabel);
+        samsungText = fineSlider((LinearLayout) samsungTextBlock, BarSettings.MIN_SAMSUNG_TEXT,
+                BarSettings.MAX_SAMSUNG_TEXT, value -> {
+                    samsungTextLabel.setText(samsungTextText(value));
+                    save(connection.settings().withSamsungPercentSize(value));
+                });
+        samsungTextOffsetBlock = ui.block(null);
+        samsung.addView(samsungTextOffsetBlock);
+        samsungTextOffsetLabel = ui.title("");
+        ((LinearLayout) samsungTextOffsetBlock).addView(samsungTextOffsetLabel);
+        samsungTextOffset = fineSlider((LinearLayout) samsungTextOffsetBlock,
+                -BarSettings.MAX_OFFSET * BarSettings.TENTHS, BarSettings.MAX_OFFSET * BarSettings.TENTHS, value -> {
+                    samsungTextOffsetLabel.setText(samsungTextOffsetText(value));
+                    save(connection.settings().withSamsungPercentOffset(value));
+                });
+        // Last, so the reset sits under every slider it restores.
+        samsung.addView(samsungReset);
+        page.caption("Turn off Enable iOS status bar (Status bar tab) to use this battery. "
+                + "Size and height apply to the status bar and Quick Settings alike.");
     }
 
     private void buildStatusPage(Page page) {
@@ -185,21 +253,32 @@ public final class SettingsActivity extends Activity {
                 .withBatteryPercent(BarSettings.BatteryPercent.values()[position])));
 
         LinearLayout network = page.section("Mobile network");
+        combineSignal = toggle(network, "Combine Wi-Fi and mobile signal",
+                "Hides the mobile signal bars in the status bar while Wi-Fi is connected. Off shows both.",
+                checked -> save(connection.settings().withCombineSignal(checked)));
         networkType = toggle(network, "Show 4G / 5G on mobile data",
-                "The status bar hides mobile signal while Wi-Fi is connected.",
+                "Shown after the signal bars while Wi-Fi is off.",
                 checked -> save(connection.settings().withNetworkType(checked)));
 
-        LinearLayout home = page.section("Resize status icons");
-        homeIcons = new IconPicker(ui, "Status bar icons", BarSettings.StatusIcon.HOME, this::pickIcon);
-        home.addView(homeIcons);
-        LinearLayout panel = page.card();
-        panelIcons = new IconPicker(ui, "Panel only icons", BarSettings.StatusIcon.PANEL, this::pickIcon);
-        panel.addView(panelIcons);
+        LinearLayout resize = page.section("Resize status icons");
+        iconTabs = new SegmentedTabs(ui, new String[] {"Status Bar", "Panel Icons"}, this::pickSurface);
+        LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(-1, -2);
+        tabParams.setMargins(ui.dp(14), ui.dp(14), ui.dp(14), 0);
+        resize.addView(iconTabs, tabParams);
+        // The status bar's icons and the panel header's icons each have their own size, height
+        // and gap; one grid is shown at a time.
+        homeIcons = new IconPicker(ui, null, BarSettings.StatusIcon.HOME, this::pickIcon);
+        resize.addView(homeIcons);
+        panelIcons = new IconPicker(ui, null, BarSettings.StatusIcon.PANEL_ICONS, this::pickIcon);
+        resize.addView(panelIcons);
         buildIconControls();
-        page.card().addView(ui.action("Reset all icons", () -> {
-            save(connection.settings().resetIcons());
+        LinearLayout resetAll = (LinearLayout) ui.action("", () -> {
+            save(connection.settings().resetIcons(panelSurface));
             showIconScale();
-        }));
+        });
+        resetIconsLabel = (TextView) resetAll.getChildAt(0);
+        page.card().addView(resetAll);
+        showSurface();
 
         LinearLayout clockSection = page.section("Clock");
         LinearLayout gapBlock = ui.block("Gap between clock and notification icons");
@@ -239,8 +318,8 @@ public final class SettingsActivity extends Activity {
         sizeBlock.addView(iconLabel);
         iconScale = fineSlider(sizeBlock, BarSettings.MIN_SCALE * BarSettings.TENTHS,
                 BarSettings.MAX_SCALE * BarSettings.TENTHS, value -> {
-                    iconLabel.setText(scaleText(selectedIcon, value));
-                    save(connection.settings().withScale(selectedIcon, value));
+                    iconLabel.setText(scaleText(selectedIcon(), value));
+                    save(connection.settings().withScale(selectedIcon(), panelSurface, value));
                 });
 
         LinearLayout offsetBlock = ui.block(null);
@@ -249,8 +328,8 @@ public final class SettingsActivity extends Activity {
         offsetBlock.addView(offsetLabel);
         iconOffset = fineSlider(offsetBlock, -BarSettings.MAX_OFFSET * BarSettings.TENTHS,
                 BarSettings.MAX_OFFSET * BarSettings.TENTHS, value -> {
-                    offsetLabel.setText(offsetText(selectedIcon, value));
-                    save(connection.settings().withOffset(selectedIcon, value));
+                    offsetLabel.setText(offsetText(selectedIcon(), value));
+                    save(connection.settings().withOffset(selectedIcon(), panelSurface, value));
                 });
 
         LinearLayout gapBlock = ui.block(null);
@@ -260,25 +339,50 @@ public final class SettingsActivity extends Activity {
         gapBlock.addView(iconGapLabel);
         iconGap = fineSlider(gapBlock, BarSettings.MIN_ICON_GAP * BarSettings.TENTHS,
                 BarSettings.MAX_ICON_GAP * BarSettings.TENTHS, value -> {
-                    iconGapLabel.setText(iconGapText(selectedIcon, value));
-                    save(connection.settings().withGap(selectedIcon, value));
+                    iconGapLabel.setText(iconGapText(selectedIcon(), value));
+                    save(connection.settings().withGap(selectedIcon(), panelSurface, value));
                 });
 
         iconControls.addView(ui.action("Reset this icon", () -> {
-            save(connection.settings().resetIcon(selectedIcon));
+            save(connection.settings().resetIcon(selectedIcon(), panelSurface));
             showIconScale();
         }));
+    }
+
+    /** Moves the controls below the selected icon's row in the shown grid and returns that row. */
+    private View placeIconControls() {
+        return (panelSurface ? panelIcons : homeIcons).select(selectedIcon(), iconControls);
+    }
+
+    private BarSettings.StatusIcon selectedIcon() {
+        return panelSurface ? panelIcon : homeIcon;
+    }
+
+    private static BarSettings.StatusIcon restoredIcon(int ordinal, java.util.List<BarSettings.StatusIcon> icons) {
+        BarSettings.StatusIcon[] all = BarSettings.StatusIcon.values();
+        return ordinal >= 0 && ordinal < all.length && icons.contains(all[ordinal])
+                ? all[ordinal] : BarSettings.StatusIcon.SIGNAL;
+    }
+
+    /** Switches the resize card between the status bar's icons (0) and the panel's (1). */
+    private void pickSurface(int index) {
+        panelSurface = index == 1;
+        showSurface();
+        showIconScale();
+    }
+
+    /** Shows the grid, controls and reset label of the current resize tab. */
+    private void showSurface() {
+        iconTabs.select(panelSurface ? 1 : 0);
+        homeIcons.setVisibility(panelSurface ? View.GONE : View.VISIBLE);
+        panelIcons.setVisibility(panelSurface ? View.VISIBLE : View.GONE);
+        resetIconsLabel.setText(panelSurface ? "Reset all panel icons" : "Reset all status bar icons");
         placeIconControls();
     }
 
-    /** Moves the controls below the selected icon's row and returns that row. */
-    private View placeIconControls() {
-        View first = homeIcons.select(selectedIcon, iconControls), second = panelIcons.select(selectedIcon, iconControls);
-        return first != null ? first : second;
-    }
-
     private void pickIcon(BarSettings.StatusIcon icon) {
-        selectedIcon = icon;
+        if (panelSurface) panelIcon = icon;
+        else homeIcon = icon;
         View row = placeIconControls();
         showIconScale();
         ScrollView scroll = statusPage.scroll;
@@ -354,17 +458,20 @@ public final class SettingsActivity extends Activity {
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putInt("tab", tab);
-        outState.putInt("icon", selectedIcon.ordinal());
+        outState.putInt("icon", homeIcon.ordinal());
+        outState.putInt("panelIcon", panelIcon.ordinal());
+        outState.putBoolean("panelIcons", panelSurface);
     }
 
     private Page current() {
-        return tab == TabBar.NOTIFICATIONS ? notificationPage : statusPage;
+        return tab == TabBar.NOTIFICATIONS ? notificationPage : tab == TabBar.ONEBAT ? oneBatPage : statusPage;
     }
 
     private void showTab(int index) {
         tab = index;
         tabBar.select(index);
         statusPage.scroll.setVisibility(index == TabBar.STATUS_BAR ? View.VISIBLE : View.GONE);
+        oneBatPage.scroll.setVisibility(index == TabBar.ONEBAT ? View.VISIBLE : View.GONE);
         notificationPage.scroll.setVisibility(index == TabBar.NOTIFICATIONS ? View.VISIBLE : View.GONE);
         toolbarTitle.setText(current().title.getText());
         updateAppBar();
@@ -380,7 +487,7 @@ public final class SettingsActivity extends Activity {
         if (height == 0) return;
         boolean expand = height > width;
         int target = expand ? Math.round(height * APP_BAR_PROPORTION) : ui.dp(TOOLBAR_DP);
-        for (Page page : new Page[] {statusPage, notificationPage}) {
+        for (Page page : new Page[] {statusPage, oneBatPage, notificationPage}) {
             page.title.setVisibility(expand ? View.VISIBLE : View.GONE);
             page.subtitle.setVisibility(!expand || TextUtils.isEmpty(page.subtitle.getText())
                     ? View.GONE : View.VISIBLE);
@@ -428,6 +535,30 @@ public final class SettingsActivity extends Activity {
         return magnitude / 10 + "." + magnitude % 10;
     }
 
+    /** @param value the One UI 6 battery's height in tenths of a dp */
+    static String samsungSizeText(int value) {
+        return "Battery size: " + tenths(value) + " dp"
+                + (value == BarSettings.DEFAULT_SAMSUNG_SIZE ? " (default)" : "");
+    }
+
+    /** @param value vertical position in tenths of a dp, positive is up */
+    static String samsungOffsetText(int value) {
+        String sign = value > 0 ? "+" : value < 0 ? "-" : "";
+        return "Battery height: " + sign + tenths(value) + " dp" + (value == 0 ? " · centre" : "");
+    }
+
+    /** @param value the percentage's size in tenths of an sp */
+    static String samsungTextText(int value) {
+        return "Percentage size: " + tenths(value) + " sp"
+                + (value == BarSettings.DEFAULT_SAMSUNG_TEXT ? " (default)" : "");
+    }
+
+    /** @param value the percentage's own vertical shift in tenths of a dp, positive is up */
+    static String samsungTextOffsetText(int value) {
+        String sign = value > 0 ? "+" : value < 0 ? "-" : "";
+        return "Percentage height: " + sign + tenths(value) + " dp" + (value == 0 ? " · level with battery" : "");
+    }
+
     /** @param value size in tenths of a percent */
     static String scaleText(BarSettings.StatusIcon icon, int value) {
         return icon.label + " size: " + tenths(value) + "%"
@@ -462,9 +593,10 @@ public final class SettingsActivity extends Activity {
     /** Shows the selected icon's size, height and gap on the three sliders. */
     private void showIconScale() {
         BarSettings current = connection.settings();
-        int value = current.scaleTenths(selectedIcon);
-        int offset = current.offsetTenths(selectedIcon);
-        int gap = current.gapTenths(selectedIcon);
+        BarSettings.StatusIcon selectedIcon = selectedIcon();
+        int value = current.scaleTenths(selectedIcon, panelSurface);
+        int offset = current.offsetTenths(selectedIcon, panelSurface);
+        int gap = current.gapTenths(selectedIcon, panelSurface);
         boolean wasApplying = applying;
         applying = true;
         iconScale.setProgress(value);
@@ -494,6 +626,31 @@ public final class SettingsActivity extends Activity {
         if (statusPage.title.getVisibility() != View.VISIBLE) statusPage.subtitle.setVisibility(View.GONE);
         enabled.setChecked(current.enabled());
         percent.setSelection(current.batteryPercent().ordinal());
+        combineSignal.setChecked(current.combineSignal());
+        samsungBattery.setChecked(current.samsungBattery());
+        samsungPercent.setSelection(current.samsungPercent().ordinal());
+        // Only with One UI's own status bar: greyed out while the iOS bar is on.
+        available(samsungBattery, !current.enabled());
+        boolean batteryOptions = !current.enabled() && current.samsungBattery();
+        available(samsungPercent, batteryOptions);
+        samsungSize.setProgress(current.samsungSize());
+        samsungSizeLabel.setText(samsungSizeText(current.samsungSize()));
+        samsungOffset.setProgress(current.samsungOffset());
+        samsungOffsetLabel.setText(samsungOffsetText(current.samsungOffset()));
+        samsungSize.setContentDescription("Battery size");
+        samsungOffset.setContentDescription("Battery height");
+        available(samsungSizeBlock, batteryOptions);
+        available(samsungOffsetBlock, batteryOptions);
+        available(samsungReset, batteryOptions);
+        boolean textOptions = batteryOptions && current.samsungPercent() != BarSettings.SamsungPercent.HIDDEN;
+        samsungText.setProgress(current.samsungPercentSize());
+        samsungTextLabel.setText(samsungTextText(current.samsungPercentSize()));
+        samsungTextOffset.setProgress(current.samsungPercentOffset());
+        samsungTextOffsetLabel.setText(samsungTextOffsetText(current.samsungPercentOffset()));
+        samsungText.setContentDescription("Percentage size");
+        samsungTextOffset.setContentDescription("Percentage height");
+        available(samsungTextBlock, textOptions);
+        available(samsungTextOffsetBlock, textOptions);
         networkType.setChecked(current.networkType());
         showIconScale();
         roundness.setProgress(current.notificationRoundness());
@@ -591,6 +748,20 @@ public final class SettingsActivity extends Activity {
             return false;
         });
         return button;
+    }
+
+    /** Greys a row out and ignores taps on it while it does not apply. */
+    private static void available(View row, boolean value) {
+        row.setAlpha(value ? 1f : .38f);
+        enable(row, value);
+    }
+
+    /** Disabling a layout alone leaves its sliders and buttons working, so it reaches the children. */
+    private static void enable(View view, boolean value) {
+        view.setEnabled(value);
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) enable(group.getChildAt(i), value);
+        }
     }
 
     private OneUi.SwitchRow toggle(LinearLayout card, String label, String summary, Consumer<Boolean> selected) {

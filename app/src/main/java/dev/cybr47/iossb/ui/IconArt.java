@@ -104,7 +104,7 @@ final class IconArt extends View {
     protected void onDraw(Canvas canvas) {
         float scale = IosSpec.DP_PER_POINT * density, x = getWidth() / 2f, y = getHeight() / 2f;
         switch (icon) {
-            case SIGNAL -> glyphs.signal(canvas, x - IosGlyphs.signalWidth(scale) / 2f, y, scale, color, 4);
+            case SIGNAL -> glyphs.signal(canvas, x - IosGlyphs.signalWidth(scale) / 2f, y, scale, color, 4, 0f);
             case WIFI -> glyphs.wifi(canvas, x - IosGlyphs.wifiWidth(scale) / 2f, y, scale, color, 3, false);
             case AIRPLANE -> glyphs.airplane(canvas, x - IosGlyphs.airplaneWidth(scale) / 2f, y, scale, color);
             case BATTERY -> glyphs.battery(canvas, x - IosGlyphs.batteryWidth(scale) / 2f, y, scale, color, BATTERY);

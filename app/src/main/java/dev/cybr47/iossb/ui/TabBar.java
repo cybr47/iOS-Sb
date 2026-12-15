@@ -23,7 +23,7 @@ import java.util.function.IntConsumer;
  * colour with a hairline outline, and a tone-on-tone highlight that slides between tabs.
  */
 final class TabBar extends LinearLayout {
-    static final int STATUS_BAR = 0, NOTIFICATIONS = 1;
+    static final int STATUS_BAR = 0, ONEBAT = 1, NOTIFICATIONS = 2;
 
     private final OneUi ui;
     private final Tab[] tabs;
@@ -57,6 +57,7 @@ final class TabBar extends LinearLayout {
         });
         tabs = new Tab[] {
                 new Tab(ui, STATUS_BAR, "Status bar"),
+                new Tab(ui, ONEBAT, "OneBat"),
                 new Tab(ui, NOTIFICATIONS, "Notifications"),
         };
         for (Tab tab : tabs) {
@@ -142,12 +143,31 @@ final class TabBar extends LinearLayout {
                 // The fan is 16 dp tall and 22 dp wide, the visual weight of the 20 dp bell.
                 float scale = IosGlyphs.wifiScale(icon * .8f);
                 glyphs.wifi(canvas, (w - IosGlyphs.wifiWidth(scale)) / 2f, iconCenter, scale, color, 3, false);
+            } else if (index == ONEBAT) {
+                drawBattery(canvas, w / 2f, iconCenter, icon, color);
             } else {
                 drawBell(canvas, w / 2f, iconCenter, icon, color);
             }
             labelPaint.setColor(color);
             labelPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, isSelected() ? 600 : 400, false));
             canvas.drawText(label, w / 2f, h - 9 * d, labelPaint);
+        }
+
+        /** A standing battery: outlined body, a small cap and a fill rising from the bottom. */
+        private void drawBattery(Canvas canvas, float cx, float cy, float size, int color) {
+            float bodyW = size * .52f, bodyH = size * .88f, stroke = size * .1f;
+            float left = cx - bodyW / 2f, top = cy - size / 2f + size * .12f;
+            paint.setColor(color);
+            canvas.drawRoundRect(cx - bodyW * .22f, cy - size / 2f, cx + bodyW * .22f, top + stroke,
+                    stroke / 2f, stroke / 2f, paint);
+            bell.reset();
+            bell.addRoundRect(left, top, left + bodyW, top + bodyH, size * .14f, size * .14f, Path.Direction.CW);
+            bell.addRoundRect(left + stroke, top + stroke, left + bodyW - stroke, top + bodyH - stroke,
+                    size * .08f, size * .08f, Path.Direction.CCW);
+            canvas.drawPath(bell, paint);
+            float inset = stroke * 1.9f;
+            canvas.drawRoundRect(left + inset, top + bodyH * .45f, left + bodyW - inset, top + bodyH - inset,
+                    size * .04f, size * .04f, paint);
         }
 
         /**

@@ -26,15 +26,16 @@ final class PanelBinding extends Binding {
         fade(SamsungSymbols.find(header, "carrier_group"));
         manager = runtime.symbols.field(SamsungSymbols.HEADER, "iconManager").get(controller);
         color = runtime.symbols.field(SamsungSymbols.TINTED, "mColor");
-        cluster.setTint(manager == null ? Color.WHITE : color.getInt(manager));
+        setTint(manager == null ? Color.WHITE : color.getInt(manager));
     }
 
     boolean hasManager(Object receiver) {
         return receiver != null && receiver == manager;
     }
 
+    @Override
     void refreshTint() throws ReflectiveOperationException {
-        if (manager != null) cluster.setTint(color.getInt(manager));
+        if (manager != null) setTint(color.getInt(manager));
     }
 
     @Override

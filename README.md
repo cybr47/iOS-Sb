@@ -4,7 +4,7 @@ A standalone LSPosed module for the Galaxy S25 **SM-S931B** running Samsung One 
 
 | Bar | Left | Right |
 | --- | --- | --- |
-| Status bar (home screen and apps) | Samsung's clock, then its notification icons after an adjustable gap (6 dp by default) | One UI's system icons where One UI puts them, then the mobile signal (hidden while Wi-Fi is connected), 4G / 5G on mobile data, Wi-Fi, battery percentage and a horizontal battery with its terminal on the right |
+| Status bar (home screen and apps) | Samsung's clock, then its notification icons after an adjustable gap (6 dp by default) | One UI's system icons where One UI puts them, then the mobile signal (hidden while Wi-Fi is connected, unless Wi-Fi and mobile signal are separated), 4G / 5G on mobile data, Wi-Fi, battery percentage and a horizontal battery with its terminal on the right |
 | Quick Settings and notification shade header | Empty | One UI's system icons, then mobile signal and Wi-Fi side by side (always both), battery percentage and battery |
 
 Samsung's larger shade clock and date, the lock screen and always-on display are not changed.
@@ -23,14 +23,16 @@ The module requires modern API 102 and framework Remote Preferences. The saved t
 | --- | --- |
 | Enable iOS status bar | Applies or removes the iOS icons live. |
 | Battery percentage | **Show only in Quick Settings**, **Show everywhere** or **Hide everywhere**. The battery icon is always shown. |
+| Enable old Samsung battery icon (OneBat tab) | Only with **Enable iOS status bar** off (greyed out otherwise): One UI 6's standing battery replaces One UI 9's pill in the status bar and the Quick Settings header. Its **Battery percentage** is hidden, left of the icon (default) or right of it. **Battery size** (its height, 6.5 to 19.5 dp, 13.0 by default; the width follows in proportion) and **Battery height** (up or down by up to 16 dp) go in steps of 0.1 dp, with the same − / + buttons as the icon sliders, and apply to both the status bar and the Quick Settings header. **Percentage size** (8.0 to 20.0 sp, 12.5 by default) and **Percentage height** (up or down by up to 16 dp, on top of the battery's height) style the number the same way. **Reset battery and percentage** restores 13.0 dp, centred, and the default percentage. The lock screen keeps One UI 9's battery. |
+| Combine Wi-Fi and mobile signal | On (default): the status bar hides the mobile signal bars while Wi-Fi is connected. Off: both are shown. The Quick Settings header always shows both. |
 | Show 4G / 5G on mobile data | Shows the network type after the signal bars when Wi-Fi is off and mobile data is on. |
-| Resize status icons | Pick an icon from the grid, then set its size (50% to 150%), its height (up to 16 dp up or down) and the gap to its left, in steps of 0.1: drag the slider, tap − or +, or hold them. **Reset this icon** restores that icon only, **Reset all icons** restores every one. |
+| Resize status icons | Two tabs, **Status Bar** and **Panel Icons**, each with its own sizes. Pick an icon from the tab's grid, then set its size (50% to 150%), its height (up to 16 dp up or down) and the gap to its left, in steps of 0.1: drag the slider, tap − or +, or hold them. **Reset this icon** restores that icon only, **Reset all status bar icons** / **Reset all panel icons** restore every icon of that tab. |
 | Gap between clock and notification icons | 0 to 16 dp, 6 dp by default. |
 
-**Status bar icons** appear in the status bar and in Quick Settings: mobile signal, 4G / 5G, Wi-Fi, airplane mode, battery, battery percentage, clock, hotspot, silent, vibrate, Do Not Disturb, location and work profile. **Panel only icons** are ones One UI 9 shows only in the Quick Settings and notification panel header: Bluetooth, VPN, alarm, NFC, headphones, rotation lock and data saver.
+**Status Bar** changes the icons of the status bar: mobile signal, 4G / 5G, Wi-Fi, airplane mode, battery, battery percentage, clock, hotspot, silent, vibrate, Do Not Disturb, location and work profile. **Panel Icons** changes the icons of the Quick Settings and notification panel header, separately: the same icons except the clock, plus the ones One UI 9 shows only there (Bluetooth, VPN, alarm, NFC, headphones, rotation lock and data saver). Settings saved by 0.6.2 or earlier give the panel the status bar's sizes, as before.
 
 - Hotspot, silent, vibrate, Do Not Disturb, location, work profile, NFC and data saver keep Samsung's artwork at any size or position. The grid loads their pictures from System UI on the phone.
-- For the icons One UI places itself (hotspot onwards and the panel only icons) the gap is the change from One UI's spacing, from -8 to +16 dp.
+- For the icons One UI places itself (hotspot onwards, and Bluetooth onwards in the panel) the gap is the change from One UI's spacing, from -8 to +16 dp.
 - For the first icon of the module's own group, usually mobile signal or Wi-Fi, the gap moves the whole group.
 - Clock changes only the status bar's clock, not the one in the panel. Its gap is the setting below.
 
@@ -42,7 +44,7 @@ The app keeps pending edits in private storage and syncs over LSPosed Remote Pre
 
 ## Notifications tab
 
-The app follows One UI's look (Samsung's SESL components): an extended app bar whose large title collapses into the toolbar, rounded list cards, One UI switches, seek bars and dropdown menus. A floating tab bar switches pages: the Wi-Fi tab holds the status bar settings, the bell tab holds notification styling. Notification settings work even when the iOS status bar is off.
+The app follows One UI's look (Samsung's SESL components): an extended app bar whose large title collapses into the toolbar, rounded list cards, One UI switches, seek bars and dropdown menus. A floating tab bar switches pages: the Wi-Fi tab holds the status bar settings, the battery tab ("OneBat") holds One UI 6's standing battery, the bell tab holds notification styling. Notification settings work even when the iOS status bar is off.
 
 | Setting | Effect |
 | --- | --- |
@@ -57,7 +59,7 @@ The app follows One UI's look (Samsung's SESL components): an extended app bar w
 
 ## Recovery and compatibility
 
-Turn off **Enable iOS status bar** to restore Samsung's icons. One UI's own battery then gets a seamless pill shape, on the home bar, the lock screen and the Quick Settings header; its number, charging icon, size and colours stay Samsung's. Disable the module for the untouched battery. If the app or framework service is unavailable, disable **iBar** in LSPosed Manager and reboot. LSPosed activation, module updates and removal require a fresh System UI process.
+Turn off **Enable iOS status bar** to restore Samsung's icons. One UI's own battery then gets a seamless pill shape, on the home bar, the lock screen and the Quick Settings header; its number, charging icon, size and colours stay Samsung's. With **Enable old Samsung battery icon** on, the home bar and the Quick Settings header show One UI 6's standing battery instead; the lock screen keeps the pill. Disable the module for the untouched battery. If the app or framework service is unavailable, disable **iBar** in LSPosed Manager and reboot. LSPosed activation, module updates and removal require a fresh System UI process.
 
 How it works: the module asks Samsung's `StatusIconContainer` to ignore the `wifi`, `mobile` and `airplane` slots (the same mechanism One UI uses for privacy icons), adds one icon view before the battery, and sets Samsung's Compose battery to `GONE`. It also shows iOS drawings in One UI's own Bluetooth, alarm, VPN, wired headphones, portrait lock, screen mirroring, screen recording and TTY icons, keeping their place, size and behaviour. Hotspot, sound mode, Do Not Disturb, location, camera and microphone indicators, VoLTE, NFC and every icon not listed keep Samsung's artwork.
 

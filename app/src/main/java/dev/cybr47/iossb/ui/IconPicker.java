@@ -29,16 +29,19 @@ final class IconPicker extends LinearLayout {
     private final Cell[] cells;
     private final LinearLayout[] rows;
 
+    /** @param heading title above the grid, or null for none */
     IconPicker(OneUi ui, String heading, List<StatusIcon> icons, Consumer<StatusIcon> picked) {
         super(ui.context);
         this.ui = ui;
         this.icons = icons;
         setOrientation(VERTICAL);
-        setPadding(ui.dp(8), ui.dp(14), ui.dp(8), ui.dp(8));
-        TextView title = ui.title(heading);
-        title.setAccessibilityHeading(true);
-        title.setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(8));
-        addView(title);
+        setPadding(ui.dp(8), ui.dp(heading == null ? 8 : 14), ui.dp(8), ui.dp(8));
+        if (heading != null) {
+            TextView title = ui.title(heading);
+            title.setAccessibilityHeading(true);
+            title.setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(8));
+            addView(title);
+        }
         cells = new Cell[icons.size()];
         rows = new LinearLayout[(icons.size() + COLUMNS - 1) / COLUMNS];
         for (int row = 0; row < rows.length; row++) {
