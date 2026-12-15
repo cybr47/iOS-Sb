@@ -38,6 +38,10 @@ import java.util.List;
  *                       13 dp), its width follows in proportion
  * @param samsungOffset  that battery's vertical position in tenths of a dp, positive is up
  *                       (-160 to 160), for the status bar and the Quick Settings header
+ * @param samsungPercentSize   that battery's percentage text size in tenths of an sp (80 to 200;
+ *                             125 is 12.5 sp)
+ * @param samsungPercentOffset the percentage text's own vertical position in tenths of a dp,
+ *                             positive is up, on top of {@code samsungOffset} (-160 to 160)
  */
 public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolean networkType,
                           int clockGap, List<Integer> scales, int notificationRoundness,
@@ -45,7 +49,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
                           int mediaRoundness, MusicWaves musicWaves, List<Integer> panelScales,
                           List<Integer> panelOffsets, List<Integer> panelGaps, boolean combineSignal,
                           boolean samsungBattery, SamsungPercent samsungPercent, int samsungSize,
-                          int samsungOffset) {
+                          int samsungOffset, int samsungPercentSize, int samsungPercentOffset) {
     public static final String GROUP = "status_bar";
     public static final String KEY = "settings";
     /** Icon sizes, heights and gaps are stored in tenths: 0.1% and 0.1 dp steps. */
@@ -58,6 +62,8 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     public static final int MAX_OFFSET = 16;
     /** One UI 6 battery height in tenths of a dp: 6.5 to 19.5 dp, 13.0 dp by default. */
     public static final int MIN_SAMSUNG_SIZE = 65, MAX_SAMSUNG_SIZE = 195, DEFAULT_SAMSUNG_SIZE = 130;
+    /** One UI 6 battery percentage text size in tenths of an sp: 8.0 to 20.0 sp, 12.5 by default. */
+    public static final int MIN_SAMSUNG_TEXT = 80, MAX_SAMSUNG_TEXT = 200, DEFAULT_SAMSUNG_TEXT = 125;
     public static final int MIN_ICON_GAP = 0, MAX_ICON_GAP = 16, MIN_NATIVE_GAP = -8;
     public static final BarSettings DEFAULT = new BarSettings(true, BatteryPercent.EVERYWHERE, true,
             DEFAULT_CLOCK_GAP, List.of(), DEFAULT_ROUNDNESS, true, List.of(), List.of(), DEFAULT_ROUNDNESS,
@@ -201,6 +207,8 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         if (samsungPercent == null) samsungPercent = SamsungPercent.LEFT;
         samsungSize = clamp(samsungSize, MIN_SAMSUNG_SIZE, MAX_SAMSUNG_SIZE);
         samsungOffset = clamp(samsungOffset, -MAX_OFFSET * TENTHS, MAX_OFFSET * TENTHS);
+        samsungPercentSize = clamp(samsungPercentSize, MIN_SAMSUNG_TEXT, MAX_SAMSUNG_TEXT);
+        samsungPercentOffset = clamp(samsungPercentOffset, -MAX_OFFSET * TENTHS, MAX_OFFSET * TENTHS);
         scales = scales(scales);
         offsets = offsets(offsets);
         gaps = gaps(gaps);
@@ -208,6 +216,19 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         panelScales = panelScales == null ? scales : scales(panelScales);
         panelOffsets = panelOffsets == null ? offsets : offsets(panelOffsets);
         panelGaps = panelGaps == null ? gaps : gaps(panelGaps);
+    }
+
+    /** Before the percentage had its own size and height: 12.5 sp, level with the battery. */
+    public BarSettings(boolean enabled, BatteryPercent batteryPercent, boolean networkType,
+                       int clockGap, List<Integer> scales, int notificationRoundness,
+                       boolean continuousCorners, List<Integer> offsets, List<Integer> gaps,
+                       int mediaRoundness, MusicWaves musicWaves, List<Integer> panelScales,
+                       List<Integer> panelOffsets, List<Integer> panelGaps, boolean combineSignal,
+                       boolean samsungBattery, SamsungPercent samsungPercent, int samsungSize,
+                       int samsungOffset) {
+        this(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness, continuousCorners,
+                offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps, combineSignal,
+                samsungBattery, samsungPercent, samsungSize, samsungOffset, DEFAULT_SAMSUNG_TEXT, 0);
     }
 
     /** Before the Samsung battery had a size and height: 13.0 dp, centred. */
@@ -219,7 +240,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
                        boolean samsungBattery, SamsungPercent samsungPercent) {
         this(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness, continuousCorners,
                 offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps, combineSignal,
-                samsungBattery, samsungPercent, DEFAULT_SAMSUNG_SIZE, 0);
+                samsungBattery, samsungPercent, DEFAULT_SAMSUNG_SIZE, 0, DEFAULT_SAMSUNG_TEXT, 0);
     }
 
     /** Before the Samsung battery option: it is off, with the percentage on the left. */
@@ -230,7 +251,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
                        List<Integer> panelOffsets, List<Integer> panelGaps, boolean combineSignal) {
         this(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness, continuousCorners,
                 offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps, combineSignal,
-                false, SamsungPercent.LEFT, DEFAULT_SAMSUNG_SIZE, 0);
+                false, SamsungPercent.LEFT, DEFAULT_SAMSUNG_SIZE, 0, DEFAULT_SAMSUNG_TEXT, 0);
     }
 
     /** Before the signal option: Wi-Fi and mobile signal are combined. */
@@ -302,10 +323,10 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         return panel
                 ? new BarSettings(enabled, batteryPercent, networkType, clockGap, this.scales, notificationRoundness,
                         continuousCorners, this.offsets, this.gaps, mediaRoundness, musicWaves, scales, offsets, gaps,
-                        combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset)
+                        combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset)
                 : new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
                         continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets,
-                        panelGaps, combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset);
+                        panelGaps, combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset);
     }
 
     private List<Integer> scales(boolean panel) {
@@ -323,67 +344,85 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     public BarSettings withNotificationRoundness(int value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, value, continuousCorners,
                 offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
-                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset);
+                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset);
     }
 
     public BarSettings withMediaRoundness(int value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
                 continuousCorners, offsets, gaps, value, musicWaves, panelScales, panelOffsets, panelGaps,
-                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset);
+                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset);
     }
 
     public BarSettings withMusicWaves(MusicWaves value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
                 continuousCorners, offsets, gaps, mediaRoundness, value, panelScales, panelOffsets, panelGaps,
-                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset);
+                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset);
     }
 
     public BarSettings withCombineSignal(boolean value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
                 continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
-                value, samsungBattery, samsungPercent, samsungSize, samsungOffset);
+                value, samsungBattery, samsungPercent, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset);
     }
 
     public BarSettings withSamsungBattery(boolean value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
                 continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
-                combineSignal, value, samsungPercent, samsungSize, samsungOffset);
+                combineSignal, value, samsungPercent, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset);
     }
 
     public BarSettings withSamsungPercent(SamsungPercent value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
                 continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
-                combineSignal, samsungBattery, value, samsungSize, samsungOffset);
+                combineSignal, samsungBattery, value, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset);
     }
 
     /** Height of One UI 6's battery in tenths of a dp; the width follows. */
     public BarSettings withSamsungSize(int value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
                 continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
-                combineSignal, samsungBattery, samsungPercent, value, samsungOffset);
+                combineSignal, samsungBattery, samsungPercent, value, samsungOffset, samsungPercentSize, samsungPercentOffset);
     }
 
     /** Vertical position of One UI 6's battery in tenths of a dp, positive is up. */
     public BarSettings withSamsungOffset(int value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
                 continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
-                combineSignal, samsungBattery, samsungPercent, samsungSize, value);
+                combineSignal, samsungBattery, samsungPercent, samsungSize, value, samsungPercentSize, samsungPercentOffset);
     }
 
-    /** Back to 13.0 dp and centred; the switch and the percentage position stay. */
+    /** The percentage's text size in tenths of an sp. */
+    public BarSettings withSamsungPercentSize(int value) {
+        return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
+                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
+                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset, value,
+                samsungPercentOffset);
+    }
+
+    /** The percentage's own vertical position in tenths of a dp, positive is up. */
+    public BarSettings withSamsungPercentOffset(int value) {
+        return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness,
+                continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
+                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset, samsungPercentSize,
+                value);
+    }
+
+    /** Back to 13.0 dp, 12.5 sp and centred; the switch and the percentage position stay. */
     public BarSettings resetSamsungBattery() {
-        return withSamsungSize(DEFAULT_SAMSUNG_SIZE).withSamsungOffset(0);
+        return withSamsungSize(DEFAULT_SAMSUNG_SIZE).withSamsungOffset(0)
+                .withSamsungPercentSize(DEFAULT_SAMSUNG_TEXT).withSamsungPercentOffset(0);
     }
 
     /** True when One UI 6's battery can reach outside the space One UI's layout gives it. */
     public boolean samsungOverflows() {
-        return samsungOffset != 0 || samsungSize > DEFAULT_SAMSUNG_SIZE;
+        return samsungOffset != 0 || samsungSize > DEFAULT_SAMSUNG_SIZE || samsungPercentOffset != 0
+                || samsungPercentSize > DEFAULT_SAMSUNG_TEXT;
     }
 
     public BarSettings withContinuousCorners(boolean value) {
         return new BarSettings(enabled, batteryPercent, networkType, clockGap, scales, notificationRoundness, value,
                 offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
-                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset);
+                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset);
     }
 
     /** Vertical offset in tenths of a dp, positive is up. */
@@ -476,25 +515,25 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     public BarSettings withEnabled(boolean value) {
         return new BarSettings(value, batteryPercent, networkType, clockGap, scales, notificationRoundness,
                 continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
-                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset);
+                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset);
     }
 
     public BarSettings withBatteryPercent(BatteryPercent value) {
         return new BarSettings(enabled, value, networkType, clockGap, scales, notificationRoundness,
                 continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
-                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset);
+                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset);
     }
 
     public BarSettings withNetworkType(boolean value) {
         return new BarSettings(enabled, batteryPercent, value, clockGap, scales, notificationRoundness,
                 continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
-                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset);
+                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset);
     }
 
     public BarSettings withClockGap(int value) {
         return new BarSettings(enabled, batteryPercent, networkType, value, scales, notificationRoundness,
                 continuousCorners, offsets, gaps, mediaRoundness, musicWaves, panelScales, panelOffsets, panelGaps,
-                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset);
+                combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset);
     }
 
     public static BarSettings read(SharedPreferences preferences) {
@@ -502,20 +541,21 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
     }
 
     /**
-     * Version 13: switch, percentage, network type, clock gap, notification roundness, continuous
+     * Version 14: switch, percentage, network type, clock gap, notification roundness, continuous
      * corners, the icon count n, then n scales, n vertical offsets and n gaps in StatusIcon order
      * (new icons can be appended later), then the music card roundness and the music wave mode,
      * then the panel's icon count and its scales, offsets and gaps the same way, then whether Wi-Fi
-     * and mobile signal are combined, then the Samsung battery switch and its percentage position.
-     * then that battery's size and offset. Scales, offsets and gaps are in tenths. Version 12 lacked
-     * the last two (13.0 dp, centred). Version 11 lacked the two Samsung battery fields (off,
+     * and mobile signal are combined, then the Samsung battery switch and its percentage position,
+     * then that battery's size and offset, then its percentage's text size and offset. Scales,
+     * offsets and gaps are in tenths. Version 13 lacked the last two (12.5 sp, level), version 12
+     * the last four (13.0 dp, centred). Version 11 lacked the two Samsung battery fields (off,
      * left). Version 10 lacked the
      * last field (signal always combined). Version 9 ended after the wave mode (the panel shared the status
      * bar's values), version 8 lacked the wave mode, and version 7 had version 8's layout in whole
      * percent and dp.
      */
     public String encode() {
-        List<String> fields = new ArrayList<>(List.of("13", flag(enabled), batteryPercent.name(),
+        List<String> fields = new ArrayList<>(List.of("14", flag(enabled), batteryPercent.name(),
                 flag(networkType), Integer.toString(clockGap), Integer.toString(notificationRoundness),
                 flag(continuousCorners), Integer.toString(scales.size())));
         for (int value : scales) fields.add(Integer.toString(value));
@@ -532,11 +572,13 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         fields.add(samsungPercent.name());
         fields.add(Integer.toString(samsungSize));
         fields.add(Integer.toString(samsungOffset));
+        fields.add(Integer.toString(samsungPercentSize));
+        fields.add(Integer.toString(samsungPercentOffset));
         return String.join("\n", fields);
     }
 
     /**
-     * Reads versions 4 to 13; before version 12 the Samsung battery is off; before version 11 Wi-Fi and mobile signal are combined; older versions get default offsets and gaps, and before version 10
+     * Reads versions 4 to 14; before version 12 the Samsung battery is off; before version 11 Wi-Fi and mobile signal are combined; older versions get default offsets and gaps, and before version 10
      * the panel takes the status bar's sizes, offsets and gaps. Version 3 keeps
      * everything and maps its 4G / 5G size to {@link StatusIcon#NETWORK}; versions 1 and 2 keep
      * the switch and percentage mode.
@@ -545,7 +587,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
         if (value == null) return DEFAULT;
         String[] fields = value.split("\n");
         try {
-            boolean v13 = fields[0].equals("13"), v12 = v13 || fields[0].equals("12"), v11 = v12 || fields[0].equals("11"), v10 = v11 || fields[0].equals("10"), v9 = v10 || fields[0].equals("9"),
+            boolean v14 = fields[0].equals("14"), v13 = v14 || fields[0].equals("13"), v12 = v13 || fields[0].equals("12"), v11 = v12 || fields[0].equals("11"), v10 = v11 || fields[0].equals("10"), v9 = v10 || fields[0].equals("9"),
                     v8 = v9 || fields[0].equals("8"), v7 = v8 || fields[0].equals("7");
             if (fields.length >= 8 && (v7 || fields[0].equals("6"))) {
                 int count = Integer.parseInt(fields[7]);
@@ -562,6 +604,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
                 boolean combineSignal = true, samsungBattery = false;
                 SamsungPercent samsungPercent = SamsungPercent.LEFT;
                 int samsungSize = DEFAULT_SAMSUNG_SIZE, samsungOffset = 0;
+                int samsungPercentSize = DEFAULT_SAMSUNG_TEXT, samsungPercentOffset = 0;
                 if (v10) {
                     int start = 10 + 3 * count;
                     if (fields.length <= start) return DEFAULT;
@@ -587,6 +630,11 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
                                 if (fields.length <= flagAt + 4) return DEFAULT;
                                 samsungSize = Integer.parseInt(fields[flagAt + 3]);
                                 samsungOffset = Integer.parseInt(fields[flagAt + 4]);
+                                if (v14) {
+                                    if (fields.length <= flagAt + 6) return DEFAULT;
+                                    samsungPercentSize = Integer.parseInt(fields[flagAt + 5]);
+                                    samsungPercentOffset = Integer.parseInt(fields[flagAt + 6]);
+                                }
                             }
                         }
                     }
@@ -596,7 +644,7 @@ public record BarSettings(boolean enabled, BatteryPercent batteryPercent, boolea
                         Integer.parseInt(fields[5]), fields[6].equals("1"), offsets, gaps,
                         v7 ? Integer.parseInt(fields[8 + 3 * count]) : DEFAULT_ROUNDNESS,
                         v9 ? MusicWaves.valueOf(fields[9 + 3 * count]) : MusicWaves.SMOOTH,
-                        panelScales, panelOffsets, panelGaps, combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset);
+                        panelScales, panelOffsets, panelGaps, combineSignal, samsungBattery, samsungPercent, samsungSize, samsungOffset, samsungPercentSize, samsungPercentOffset);
             }
             if (fields.length >= 7 && fields[0].equals("5")) {
                 List<Integer> scales = new ArrayList<>();

@@ -178,7 +178,7 @@ public class PresentationTest {
         assertEquals(value, decoded);
         assertEquals(30, decoded.mediaRoundness());
         assertEquals(70, decoded.notificationRoundness());
-        assertTrue(value.encode().startsWith("13\n"));
+        assertTrue(value.encode().startsWith("14\n"));
         // Independent of the notification slider, clamped to 0 to 100.
         BarSettings stock = BarSettings.DEFAULT.withContinuousCorners(false);
         assertFalse(stock.customMediaCorners());
@@ -255,9 +255,9 @@ public class PresentationTest {
         assertFalse(separate.resetIcons(false).resetIcons(true).withEnabled(false)
                 .withScale(BarSettings.StatusIcon.WIFI, true, 900).combineSignal());
         // Version 10 had no option: the signal stays combined, everything else is kept.
-        // Version 11 is version 13 without the Samsung battery's four fields.
-        String v11 = separate.encode().replaceFirst("^13", "11");
-        for (int i = 0; i < 4; i++) v11 = v11.substring(0, v11.lastIndexOf('\n'));
+        // Version 11 is version 14 without the Samsung battery's six fields.
+        String v11 = separate.encode().replaceFirst("^14", "11");
+        for (int i = 0; i < 6; i++) v11 = v11.substring(0, v11.lastIndexOf('\n'));
         assertEquals(separate, BarSettings.decode(v11));
         String v10 = v11.replaceFirst("^11", "10");
         v10 = v10.substring(0, v10.lastIndexOf('\n'));

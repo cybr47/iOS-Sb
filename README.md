@@ -23,7 +23,7 @@ The module requires modern API 102 and framework Remote Preferences. The saved t
 | --- | --- |
 | Enable iOS status bar | Applies or removes the iOS icons live. |
 | Battery percentage | **Show only in Quick Settings**, **Show everywhere** or **Hide everywhere**. The battery icon is always shown. |
-| Enable old Samsung battery icon | Only with **Enable iOS status bar** off (greyed out otherwise): One UI 6's standing battery replaces One UI 9's pill in the status bar and the Quick Settings header. Its **Battery percentage** is hidden, left of the icon (default) or right of it. **Battery size** (its height, 6.5 to 19.5 dp, 13.0 by default; the width follows in proportion) and **Battery height** (up or down by up to 16 dp) go in steps of 0.1 dp, with the same − / + buttons as the icon sliders, and apply to both the status bar and the Quick Settings header. **Reset battery size and height** restores 13.0 dp, centred. The lock screen keeps One UI 9's battery. |
+| Enable old Samsung battery icon (OneBat tab) | Only with **Enable iOS status bar** off (greyed out otherwise): One UI 6's standing battery replaces One UI 9's pill in the status bar and the Quick Settings header. Its **Battery percentage** is hidden, left of the icon (default) or right of it. **Battery size** (its height, 6.5 to 19.5 dp, 13.0 by default; the width follows in proportion) and **Battery height** (up or down by up to 16 dp) go in steps of 0.1 dp, with the same − / + buttons as the icon sliders, and apply to both the status bar and the Quick Settings header. **Percentage size** (8.0 to 20.0 sp, 12.5 by default) and **Percentage height** (up or down by up to 16 dp, on top of the battery's height) style the number the same way. **Reset battery and percentage** restores 13.0 dp, centred, and the default percentage. The lock screen keeps One UI 9's battery. |
 | Combine Wi-Fi and mobile signal | On (default): the status bar hides the mobile signal bars while Wi-Fi is connected. Off: both are shown. The Quick Settings header always shows both. |
 | Show 4G / 5G on mobile data | Shows the network type after the signal bars when Wi-Fi is off and mobile data is on. |
 | Resize status icons | Two tabs, **Status Bar** and **Panel Icons**, each with its own sizes. Pick an icon from the tab's grid, then set its size (50% to 150%), its height (up to 16 dp up or down) and the gap to its left, in steps of 0.1: drag the slider, tap − or +, or hold them. **Reset this icon** restores that icon only, **Reset all status bar icons** / **Reset all panel icons** restore every icon of that tab. |
@@ -44,7 +44,7 @@ The app keeps pending edits in private storage and syncs over LSPosed Remote Pre
 
 ## Notifications tab
 
-The app follows One UI's look (Samsung's SESL components): an extended app bar whose large title collapses into the toolbar, rounded list cards, One UI switches, seek bars and dropdown menus. A floating tab bar switches pages: the Wi-Fi tab holds the status bar settings, the bell tab holds notification styling. Notification settings work even when the iOS status bar is off.
+The app follows One UI's look (Samsung's SESL components): an extended app bar whose large title collapses into the toolbar, rounded list cards, One UI switches, seek bars and dropdown menus. A floating tab bar switches pages: the Wi-Fi tab holds the status bar settings, the battery tab ("OneBat") holds One UI 6's standing battery, the bell tab holds notification styling. Notification settings work even when the iOS status bar is off.
 
 | Setting | Effect |
 | --- | --- |

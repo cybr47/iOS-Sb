@@ -39,7 +39,9 @@ public final class SamsungBatteryView extends View {
     private final float gap, density;
     /** Whole pixels, from the size setting; the width keeps One UI 6's proportion. */
     private float iconWidth, iconHeight, offset;
-    private int size = BarSettings.DEFAULT_SAMSUNG_SIZE;
+    private int size = BarSettings.DEFAULT_SAMSUNG_SIZE, textSize = BarSettings.DEFAULT_SAMSUNG_TEXT;
+    /** The percentage's own vertical shift in px, on top of the battery's, positive up. */
+    private float textShift;
     private float warningHeight;
     private Typeface typeface = IosCluster.SYSTEM_FONT;
     private BarSettings.SamsungPercent placement = BarSettings.SamsungPercent.LEFT;
@@ -59,8 +61,7 @@ public final class SamsungBatteryView extends View {
         warning.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         warning.setTextAlign(Paint.Align.CENTER);
         resize(BarSettings.DEFAULT_SAMSUNG_SIZE);
-        text.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12.5f,
-                getResources().getDisplayMetrics()));
+        text.setTextSize(textPixels(BarSettings.DEFAULT_SAMSUNG_TEXT));
         text.setTypeface(Typeface.create(typeface, 500, false));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
@@ -79,6 +80,11 @@ public final class SamsungBatteryView extends View {
         return path;
     }
 
+    private float textPixels(int tenthsOfSp) {
+        return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, tenthsOfSp / 10f,
+                getResources().getDisplayMetrics());
+    }
+
     /** The icon's size from its height in tenths of a dp; "!" scales with it. */
     private void resize(int tenthsOfDp) {
         size = tenthsOfDp;
@@ -88,18 +94,28 @@ public final class SamsungBatteryView extends View {
         warningHeight = -warning.getFontMetrics().ascent;
     }
 
-    /** Updates level, charging, size, height and the percentage position; redraws only on a change. */
+    /**
+     * Updates level, charging, the battery's size and height, and the percentage's position, size
+     * and height; redraws only on a change.
+     */
     public void setContent(BarSettings settings, BarState.Battery battery) {
         BarSettings.SamsungPercent placement = settings.samsungPercent();
         int level = battery.level();
         boolean charging = battery.charging();
         float shift = settings.samsungOffset() / 10f * density;
         boolean sized = settings.samsungSize() != size;
+        boolean lettered = settings.samsungPercentSize() != textSize;
+        float textUp = settings.samsungPercentOffset() / 10f * density;
         if (placement == this.placement && level == this.level && charging == this.charging && !sized
-                && shift == offset) return;
-        boolean resize = placement != this.placement || level != this.level || sized;
+                && !lettered && shift == offset && textUp == textShift) return;
+        boolean resize = placement != this.placement || level != this.level || sized || lettered;
         if (sized) resize(settings.samsungSize());
+        if (lettered) {
+            textSize = settings.samsungPercentSize();
+            text.setTextSize(textPixels(textSize));
+        }
         offset = shift;
+        textShift = textUp;
         this.placement = placement;
         this.level = level;
         this.charging = charging;
@@ -145,14 +161,19 @@ public final class SamsungBatteryView extends View {
         float x = getPaddingLeft();
         if (placement == BarSettings.SamsungPercent.LEFT) {
             text.setColor(tint);
-            canvas.drawText(percent, x, centerY - (text.ascent() + text.descent()) / 2f, text);
+            canvas.drawText(percent, x, textBaseline(centerY), text);
             x += textWidth();
         }
         drawIcon(canvas, Math.round(x), Math.round(centerY - iconHeight / 2f), darkness);
         if (placement == BarSettings.SamsungPercent.RIGHT) {
             text.setColor(tint);
-            canvas.drawText(percent, x + iconWidth + gap, centerY - (text.ascent() + text.descent()) / 2f, text);
+            canvas.drawText(percent, x + iconWidth + gap, textBaseline(centerY), text);
         }
+    }
+
+    /** Centres the percentage on the battery, then moves it by its own height setting. */
+    private float textBaseline(float centerY) {
+        return centerY - textShift - (text.ascent() + text.descent()) / 2f;
     }
 
     /** The battery with its top left at whole pixels, so the body's edges are sharp. */

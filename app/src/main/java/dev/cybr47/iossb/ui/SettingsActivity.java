@@ -38,11 +38,11 @@ public final class SettingsActivity extends Activity {
     private Spinner percent, musicWaves, samsungPercent;
     private SeekBar iconScale, iconOffset, iconGap, clockGap, roundness, mediaRoundness;
     /** The One UI 6 battery's own size and height, in tenths of a dp. */
-    private SeekBar samsungSize, samsungOffset;
-    private TextView samsungSizeLabel, samsungOffsetLabel;
-    private View samsungSizeBlock, samsungOffsetBlock, samsungReset;
+    private SeekBar samsungSize, samsungOffset, samsungText, samsungTextOffset;
+    private TextView samsungSizeLabel, samsungOffsetLabel, samsungTextLabel, samsungTextOffsetLabel;
+    private View samsungSizeBlock, samsungOffsetBlock, samsungTextBlock, samsungTextOffsetBlock, samsungReset;
     private TextView iconLabel, offsetLabel, iconGapLabel, gapLabel, roundnessLabel, mediaLabel;
-    private Page statusPage, notificationPage;
+    private Page statusPage, oneBatPage, notificationPage;
     private TabBar tabBar;
     private TextView toolbarTitle;
     private int tab = TabBar.STATUS_BAR;
@@ -131,8 +131,10 @@ public final class SettingsActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(ui.page);
         statusPage = new Page(getString(R.string.app_name));
+        oneBatPage = new Page("OneBat");
         notificationPage = new Page("Notifications");
         root.addView(statusPage.scroll, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(oneBatPage.scroll, new FrameLayout.LayoutParams(-1, -1));
         root.addView(notificationPage.scroll, new FrameLayout.LayoutParams(-1, -1));
 
         // Collapsed app bar: opaque, shows the page title once the large title scrolls away.
@@ -155,7 +157,7 @@ public final class SettingsActivity extends Activity {
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             var safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             // Leave room for the floating bar below the last setting.
-            for (Page page : new Page[] {statusPage, notificationPage}) {
+            for (Page page : new Page[] {statusPage, oneBatPage, notificationPage}) {
                 page.scroll.setPadding(safe.left, safe.top, safe.right, safe.bottom + ui.dp(92));
             }
             toolbar.setPadding(safe.left, safe.top, safe.right, 0);
@@ -172,6 +174,7 @@ public final class SettingsActivity extends Activity {
         });
         setContentView(root);
         buildNotificationsPage(notificationPage);
+        buildOneBatPage(oneBatPage);
         if (savedInstanceState != null) {
             tab = savedInstanceState.getInt("tab", TabBar.STATUS_BAR);
             panelSurface = savedInstanceState.getBoolean("panelIcons", false);
@@ -183,28 +186,11 @@ public final class SettingsActivity extends Activity {
         render();
     }
 
-    private void buildStatusPage(Page page) {
-        LinearLayout general = page.section("General");
-        enabled = toggle(general, "Enable iOS status bar",
-                "When off, One UI's own battery gets a seamless pill shape.", checked ->
-                save(connection.settings().withEnabled(checked)));
-        percent = dropdown(general, "Battery percentage", new String[]{
-                "Show only in Quick Settings", "Show everywhere", "Hide everywhere"
-        }, position -> save(connection.settings()
-                .withBatteryPercent(BarSettings.BatteryPercent.values()[position])));
-
-        LinearLayout network = page.section("Mobile network");
-        combineSignal = toggle(network, "Combine Wi-Fi and mobile signal",
-                "Hides the mobile signal bars in the status bar while Wi-Fi is connected. Off shows both.",
-                checked -> save(connection.settings().withCombineSignal(checked)));
-        networkType = toggle(network, "Show 4G / 5G on mobile data",
-                "Shown after the signal bars while Wi-Fi is off.",
-                checked -> save(connection.settings().withNetworkType(checked)));
-
-        LinearLayout samsung = page.section("Samsung battery");
+    private void buildOneBatPage(Page page) {
+        page.setSubtitle("One UI 6's standing battery for One UI 9");
+        LinearLayout samsung = page.section("Battery");
         samsungBattery = toggle(samsung, "Enable old Samsung battery icon",
-                "One UI 6's standing battery in One UI 9's own status bar and Quick Settings. "
-                        + "Turn off Enable iOS status bar to use it.",
+                "One UI 6's standing battery in One UI 9's own status bar and Quick Settings.",
                 checked -> save(connection.settings().withSamsungBattery(checked)));
         BarSettings.SamsungPercent[] placements = BarSettings.SamsungPercent.values();
         String[] placementLabels = new String[placements.length];
@@ -229,9 +215,50 @@ public final class SettingsActivity extends Activity {
                     samsungOffsetLabel.setText(samsungOffsetText(value));
                     save(connection.settings().withSamsungOffset(value));
                 });
-        samsungReset = ui.action("Reset battery size and height",
+        samsungReset = ui.action("Reset battery and percentage",
                 () -> save(connection.settings().resetSamsungBattery()));
+
+        samsungTextBlock = ui.block(null);
+        samsung.addView(samsungTextBlock);
+        samsungTextLabel = ui.title("");
+        ((LinearLayout) samsungTextBlock).addView(samsungTextLabel);
+        samsungText = fineSlider((LinearLayout) samsungTextBlock, BarSettings.MIN_SAMSUNG_TEXT,
+                BarSettings.MAX_SAMSUNG_TEXT, value -> {
+                    samsungTextLabel.setText(samsungTextText(value));
+                    save(connection.settings().withSamsungPercentSize(value));
+                });
+        samsungTextOffsetBlock = ui.block(null);
+        samsung.addView(samsungTextOffsetBlock);
+        samsungTextOffsetLabel = ui.title("");
+        ((LinearLayout) samsungTextOffsetBlock).addView(samsungTextOffsetLabel);
+        samsungTextOffset = fineSlider((LinearLayout) samsungTextOffsetBlock,
+                -BarSettings.MAX_OFFSET * BarSettings.TENTHS, BarSettings.MAX_OFFSET * BarSettings.TENTHS, value -> {
+                    samsungTextOffsetLabel.setText(samsungTextOffsetText(value));
+                    save(connection.settings().withSamsungPercentOffset(value));
+                });
+        // Last, so the reset sits under every slider it restores.
         samsung.addView(samsungReset);
+        page.caption("Turn off Enable iOS status bar (Status bar tab) to use this battery. "
+                + "Size and height apply to the status bar and Quick Settings alike.");
+    }
+
+    private void buildStatusPage(Page page) {
+        LinearLayout general = page.section("General");
+        enabled = toggle(general, "Enable iOS status bar",
+                "When off, One UI's own battery gets a seamless pill shape.", checked ->
+                save(connection.settings().withEnabled(checked)));
+        percent = dropdown(general, "Battery percentage", new String[]{
+                "Show only in Quick Settings", "Show everywhere", "Hide everywhere"
+        }, position -> save(connection.settings()
+                .withBatteryPercent(BarSettings.BatteryPercent.values()[position])));
+
+        LinearLayout network = page.section("Mobile network");
+        combineSignal = toggle(network, "Combine Wi-Fi and mobile signal",
+                "Hides the mobile signal bars in the status bar while Wi-Fi is connected. Off shows both.",
+                checked -> save(connection.settings().withCombineSignal(checked)));
+        networkType = toggle(network, "Show 4G / 5G on mobile data",
+                "Shown after the signal bars while Wi-Fi is off.",
+                checked -> save(connection.settings().withNetworkType(checked)));
 
         LinearLayout resize = page.section("Resize status icons");
         iconTabs = new SegmentedTabs(ui, new String[] {"Status Bar", "Panel Icons"}, this::pickSurface);
@@ -437,13 +464,14 @@ public final class SettingsActivity extends Activity {
     }
 
     private Page current() {
-        return tab == TabBar.NOTIFICATIONS ? notificationPage : statusPage;
+        return tab == TabBar.NOTIFICATIONS ? notificationPage : tab == TabBar.ONEBAT ? oneBatPage : statusPage;
     }
 
     private void showTab(int index) {
         tab = index;
         tabBar.select(index);
         statusPage.scroll.setVisibility(index == TabBar.STATUS_BAR ? View.VISIBLE : View.GONE);
+        oneBatPage.scroll.setVisibility(index == TabBar.ONEBAT ? View.VISIBLE : View.GONE);
         notificationPage.scroll.setVisibility(index == TabBar.NOTIFICATIONS ? View.VISIBLE : View.GONE);
         toolbarTitle.setText(current().title.getText());
         updateAppBar();
@@ -459,7 +487,7 @@ public final class SettingsActivity extends Activity {
         if (height == 0) return;
         boolean expand = height > width;
         int target = expand ? Math.round(height * APP_BAR_PROPORTION) : ui.dp(TOOLBAR_DP);
-        for (Page page : new Page[] {statusPage, notificationPage}) {
+        for (Page page : new Page[] {statusPage, oneBatPage, notificationPage}) {
             page.title.setVisibility(expand ? View.VISIBLE : View.GONE);
             page.subtitle.setVisibility(!expand || TextUtils.isEmpty(page.subtitle.getText())
                     ? View.GONE : View.VISIBLE);
@@ -517,6 +545,18 @@ public final class SettingsActivity extends Activity {
     static String samsungOffsetText(int value) {
         String sign = value > 0 ? "+" : value < 0 ? "-" : "";
         return "Battery height: " + sign + tenths(value) + " dp" + (value == 0 ? " · centre" : "");
+    }
+
+    /** @param value the percentage's size in tenths of an sp */
+    static String samsungTextText(int value) {
+        return "Percentage size: " + tenths(value) + " sp"
+                + (value == BarSettings.DEFAULT_SAMSUNG_TEXT ? " (default)" : "");
+    }
+
+    /** @param value the percentage's own vertical shift in tenths of a dp, positive is up */
+    static String samsungTextOffsetText(int value) {
+        String sign = value > 0 ? "+" : value < 0 ? "-" : "";
+        return "Percentage height: " + sign + tenths(value) + " dp" + (value == 0 ? " · level with battery" : "");
     }
 
     /** @param value size in tenths of a percent */
@@ -602,6 +642,15 @@ public final class SettingsActivity extends Activity {
         available(samsungSizeBlock, batteryOptions);
         available(samsungOffsetBlock, batteryOptions);
         available(samsungReset, batteryOptions);
+        boolean textOptions = batteryOptions && current.samsungPercent() != BarSettings.SamsungPercent.HIDDEN;
+        samsungText.setProgress(current.samsungPercentSize());
+        samsungTextLabel.setText(samsungTextText(current.samsungPercentSize()));
+        samsungTextOffset.setProgress(current.samsungPercentOffset());
+        samsungTextOffsetLabel.setText(samsungTextOffsetText(current.samsungPercentOffset()));
+        samsungText.setContentDescription("Percentage size");
+        samsungTextOffset.setContentDescription("Percentage height");
+        available(samsungTextBlock, textOptions);
+        available(samsungTextOffsetBlock, textOptions);
         networkType.setChecked(current.networkType());
         showIconScale();
         roundness.setProgress(current.notificationRoundness());

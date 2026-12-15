@@ -15,7 +15,7 @@ public class SamsungBatteryTest {
         for (BarSettings.SamsungPercent placement : BarSettings.SamsungPercent.values()) {
             BarSettings value = BarSettings.DEFAULT.withEnabled(false).withSamsungBattery(true)
                     .withSamsungPercent(placement);
-            assertTrue(value.encode().startsWith("13\n"));
+            assertTrue(value.encode().startsWith("14\n"));
             assertEquals(value, BarSettings.decode(value.encode()));
         }
         BarSettings on = BarSettings.DEFAULT.withSamsungBattery(true)
@@ -26,12 +26,12 @@ public class SamsungBatteryTest {
         assertTrue(edited.samsungBattery());
         assertEquals(BarSettings.SamsungPercent.RIGHT, edited.samsungPercent());
         // Versions before 12 had no such option: it is off, with the percentage on the left.
-        String v11 = on.encode().replaceFirst("^13", "11");
-        for (int i = 0; i < 4; i++) v11 = v11.substring(0, v11.lastIndexOf('\n'));
+        String v11 = on.encode().replaceFirst("^14", "11");
+        for (int i = 0; i < 6; i++) v11 = v11.substring(0, v11.lastIndexOf('\n'));
         BarSettings migrated = BarSettings.decode(v11);
         assertFalse(migrated.samsungBattery());
         assertEquals(BarSettings.SamsungPercent.LEFT, migrated.samsungPercent());
-        // A version 13 missing its last field, or with an unknown position, falls back to defaults.
+        // A version 14 missing its last field, or with an unknown position, falls back to defaults.
         String cut = on.encode();
         assertEquals(BarSettings.DEFAULT, BarSettings.decode(cut.substring(0, cut.lastIndexOf('\n'))));
         assertEquals(BarSettings.DEFAULT, BarSettings.decode(cut.replaceFirst("RIGHT\n", "MIDDLE\n")));
@@ -124,17 +124,56 @@ public class SamsungBatteryTest {
         assertTrue(reset.samsungBattery());
         assertEquals(BarSettings.SamsungPercent.RIGHT, reset.samsungPercent());
         // Versions up to 12 had neither: 13.0 dp, centred.
-        String v12 = value.encode().replaceFirst("^13", "12");
-        v12 = v12.substring(0, v12.lastIndexOf('\n'));
-        v12 = v12.substring(0, v12.lastIndexOf('\n'));
+        String v12 = value.encode().replaceFirst("^14", "12");
+        for (int i = 0; i < 4; i++) v12 = v12.substring(0, v12.lastIndexOf('\n'));
         BarSettings migrated = BarSettings.decode(v12);
         assertTrue(migrated.samsungBattery());
         assertEquals(BarSettings.SamsungPercent.RIGHT, migrated.samsungPercent());
         assertEquals(130, migrated.samsungSize());
         assertEquals(0, migrated.samsungOffset());
-        // A version 13 missing its last field falls back to defaults.
+        // A version 14 missing its last field falls back to defaults.
         String cut = value.encode();
         assertEquals(BarSettings.DEFAULT, BarSettings.decode(cut.substring(0, cut.lastIndexOf('\n'))));
+    }
+
+    @Test
+    public void percentageSizeAndHeight() {
+        assertEquals(125, BarSettings.DEFAULT.samsungPercentSize());
+        assertEquals(0, BarSettings.DEFAULT.samsungPercentOffset());
+        assertFalse(BarSettings.DEFAULT.samsungOverflows());
+        BarSettings value = BarSettings.DEFAULT.withEnabled(false).withSamsungBattery(true)
+                .withSamsungSize(150).withSamsungOffset(20)
+                .withSamsungPercentSize(163).withSamsungPercentOffset(-37);
+        BarSettings back = BarSettings.decode(value.encode());
+        assertEquals(value, back);
+        assertEquals(163, back.samsungPercentSize());
+        assertEquals(-37, back.samsungPercentOffset());
+        assertEquals(80, BarSettings.DEFAULT.withSamsungPercentSize(1).samsungPercentSize());
+        assertEquals(200, BarSettings.DEFAULT.withSamsungPercentSize(999).samsungPercentSize());
+        assertEquals(-160, BarSettings.DEFAULT.withSamsungPercentOffset(-999).samsungPercentOffset());
+        assertEquals(160, BarSettings.DEFAULT.withSamsungPercentOffset(999).samsungPercentOffset());
+        // Other edits keep them.
+        BarSettings edited = value.withCombineSignal(false).resetIcons(true).withMediaRoundness(20);
+        assertEquals(163, edited.samsungPercentSize());
+        assertEquals(-37, edited.samsungPercentOffset());
+        // The reset restores the battery and its percentage, not the position.
+        BarSettings reset = value.withSamsungPercent(BarSettings.SamsungPercent.RIGHT).resetSamsungBattery();
+        assertEquals(125, reset.samsungPercentSize());
+        assertEquals(0, reset.samsungPercentOffset());
+        assertEquals(130, reset.samsungSize());
+        assertEquals(BarSettings.SamsungPercent.RIGHT, reset.samsungPercent());
+        // Version 13 had neither.
+        String v13 = value.encode().replaceFirst("^14", "13");
+        for (int i = 0; i < 2; i++) v13 = v13.substring(0, v13.lastIndexOf('\n'));
+        BarSettings migrated = BarSettings.decode(v13);
+        assertEquals(150, migrated.samsungSize());
+        assertEquals(20, migrated.samsungOffset());
+        assertEquals(125, migrated.samsungPercentSize());
+        assertEquals(0, migrated.samsungPercentOffset());
+        // Moving or enlarging the percentage needs room too.
+        assertTrue(BarSettings.DEFAULT.withSamsungPercentOffset(1).samsungOverflows());
+        assertTrue(BarSettings.DEFAULT.withSamsungPercentSize(126).samsungOverflows());
+        assertFalse(BarSettings.DEFAULT.withSamsungPercentSize(100).samsungOverflows());
     }
 
     @Test
